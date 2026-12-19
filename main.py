@@ -3,7 +3,6 @@ import os
 from contextlib import asynccontextmanager
 from datetime import date
 from typing import List, Optional
-
 import uvicorn
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
@@ -22,6 +21,7 @@ from database import (
     delete_food_logs,
     get_day_summary,
     get_or_create_user,
+    get_user_by_sleep_token,
     init_db,
     search_products,
     update_user_profile,
@@ -33,10 +33,11 @@ from scheduler import setup_scheduler
 async def lifespan(app: FastAPI):
     await init_db()
     scheduler = setup_scheduler(bot)
-    polling_task = asyncio.create_task(dp.start_polling(bot))
+    polling_task = asyncio.create_task(dp.start_polling(bot, drop_pending_updates=True))
     yield
     polling_task.cancel()
-    scheduler.shutdown(wait=False)
+    if scheduler:
+        scheduler.shutdown(wait=False)
     await bot.session.close()
 
 
@@ -87,6 +88,15 @@ class SleepRequest(BaseModel):
     log_date: str
     hours: float
     quality: str = "good"
+    source: str = "manual"
+
+
+class SleepSyncRequest(BaseModel):
+    token: str
+    hours: float
+    log_date: Optional[str] = None
+    quality: str = "good"
+    source: str = "health_connect"
 
 
 class ProfileUpdateRequest(BaseModel):
@@ -103,7 +113,10 @@ class ProfileUpdateRequest(BaseModel):
 
 @app.get("/")
 async def index():
-    return FileResponse("static/index.html")
+    for path in ("static/index.html", "index.html"):
+        if os.path.exists(path):
+            return FileResponse(path)
+    raise HTTPException(status_code=404, detail="index.html not found")
 
 
 @app.get("/api/summary")
@@ -148,8 +161,18 @@ async def api_create_product(req: CustomProductRequest):
 
 @app.post("/api/sleep")
 async def api_sleep(req: SleepRequest):
-    await add_sleep_log(req.user_id, req.log_date, req.hours, req.quality)
+    await add_sleep_log(req.user_id, req.log_date, req.hours, req.quality, req.source)
     return {"status": "ok"}
+
+
+@app.post("/api/sleep/sync")
+async def api_sleep_sync(req: SleepSyncRequest):
+    user = await get_user_by_sleep_token(req.token)
+    if not user:
+        raise HTTPException(status_code=401, detail="INVALID_SYNC_TOKEN")
+    d = req.log_date or date.today().isoformat()
+    await add_sleep_log(user["user_id"], d, req.hours, req.quality, req.source)
+    return {"status": "ok", "user_id": user["user_id"], "date": d, "hours": req.hours}
 
 
 @app.post("/api/profile")
