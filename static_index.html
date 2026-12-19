@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Калорії та КБЖУ</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 16px; }
+    .card { background: #1e293b; border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+    .row { display: flex; gap: 8px; margin-bottom: 8px; }
+    input, button { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid #334155; font-size: 14px; }
+    input { background: #0f172a; color: #fff; }
+    button { background: #22c55e; color: #052e16; font-weight: 700; border: none; cursor: pointer; }
+    .muted { color: #94a3b8; font-size: 13px; }
+    .log { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #334155; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div id="kcal" style="font-size:28px;font-weight:800;">0 / 2000 ккал</div>
+    <div id="macros" class="muted">Б: 0г • Ж: 0г • В: 0г</div>
+    <div id="micro" class="muted" style="margin-top:6px;"></div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <input id="title" placeholder="Страва (напр. Курка)" />
+      <input id="calories" type="number" placeholder="ккал" style="max-width:110px;" />
+    </div>
+    <div class="row">
+      <input id="protein" type="number" placeholder="Б" />
+      <input id="fat" type="number" placeholder="Ж" />
+      <input id="carbs" type="number" placeholder="В" />
+    </div>
+    <button onclick="addFood()">Додати запис</button>
+    <div id="msg" class="muted" style="margin-top:8px;"></div>
+  </div>
+
+  <div class="card" id="logs"></div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+    const userId = tg?.initDataUnsafe?.user?.id || 1001;
+
+    async function loadState() {
+      const r = await fetch(`/api/state?user_id=${userId}`);
+      const d = await r.json();
+      document.getElementById("kcal").textContent = `${d.totals.calories} / ${d.daily_goal} ккал`;
+      document.getElementById("macros").textContent =
+        `Б: ${d.totals.protein}г • Ж: ${d.totals.fat}г • В: ${d.totals.carbs}г • Записів: ${d.count}${d.is_pro ? " (PRO)" : "/" + d.limit}`;
+      document.getElementById("micro").textContent = d.is_pro
+        ? `Цукор: ${d.totals.sugar}г • Сіль: ${d.totals.sodium}мг • Ca: ${d.totals.calcium}мг • Mg: ${d.totals.magnesium}мг`
+        : "🔒 Мікроелементи доступні в PRO";
+      document.getElementById("logs").innerHTML = d.logs.map(x =>
+        `<div class="log"><span>${x.title}</span><b>${x.calories} ккал</b></div>`
+      ).join("") || `<div class="muted">Поки немає записів за сьогодні.</div>`;
+    }
+
+    async function addFood() {
+      const res = await fetch("/api/food", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: userId,
+          title: document.getElementById("title").value || "Страва",
+          calories: Number(document.getElementById("calories").value || 0),
+          protein: Number(document.getElementById("protein").value || 0),
+          fat: Number(document.getElementById("fat").value || 0),
+          carbs: Number(document.getElementById("carbs").value || 0),
+        })
+      });
+      const data = await res.json();
+      document.getElementById("msg").textContent = res.ok ? "Збережено" : (data.detail || "Помилка");
+      loadState();
+    }
+
+    loadState();
+  </script>
+</body>
+</html>
