@@ -29,6 +29,11 @@ from database import (
 )
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+ADMIN_IDS = {
+    int(x.strip())
+    for x in os.getenv("ADMIN_IDS", "").split(",")
+    if x.strip().isdigit()
+}
 
 # Розширена вбудована українська база (популярні продукти, напої, страви, рецепти)
 EXTRA_SEED_FOODS = [
@@ -307,7 +312,10 @@ async def api_save_metrics(req: MetricsReq):
 @app.get("/api/day")
 async def api_get_day(user_id: int = 1001, log_date: Optional[str] = None):
     d = log_date or date.today().isoformat()
-    return await get_day_summary(user_id, d)
+    data = await get_day_summary(user_id, d)
+    if user_id in ADMIN_IDS:
+        data["user"]["is_pro"] = True
+    return data
 
 
 @app.post("/api/food")
