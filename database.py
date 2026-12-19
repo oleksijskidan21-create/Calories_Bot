@@ -153,19 +153,17 @@ def _estimate_macros_from_text(text: str) -> tuple[str, float, float, float, flo
     raw = (text or "").strip()
     lower = raw.lower()
 
-    # Визначаємо вагу в грамах (за замовчуванням 100г)
     grams = 100.0
-    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:г|гр|g|мл|ml)", lower)
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:г|гр|g|мл|ml)\b", lower)
     if m:
         grams = float(m.group(1).replace(",", "."))
     else:
-        m_num = re.search(r"(\d+(?:[.,]\d+)?)", lower)
+        m_num = re.search(r"\b(\d+(?:[.,]\d+)?)\b", lower)
         if m_num:
             val = float(m_num.group(1).replace(",", "."))
             if 10 <= val <= 2000:
                 grams = val
 
-    # Підбір КБЖУ за словником
     matched = None
     for key, macros in FOOD_DB_100G.items():
         if key in lower:
@@ -175,7 +173,6 @@ def _estimate_macros_from_text(text: str) -> tuple[str, float, float, float, flo
     if matched:
         kcal_100, p_100, f_100, c_100 = matched
     else:
-        # Середня оцінка для невідомої страви
         kcal_100, p_100, f_100, c_100 = (160.0, 8.0, 6.0, 18.0)
 
     factor = grams / 100.0
@@ -219,6 +216,52 @@ async def add_quick_food(user_id: int, text: str) -> dict | None:
         "fat": fat,
         "carbs": carbs,
         "log_date": today,
+    }
+
+
+async def add_food_entry(
+    user_id: int,
+    food_name: str,
+    grams: float = 100.0,
+    calories: float | None = None,
+    protein: float | None = None,
+    fat: float | None = None,
+    carbs: float | None = None,
+    log_date: str | None = None,
+) -> dict:
+    """Сумісність із main.py: додає запис страви в food_logs."""
+    await ensure_user(user_id)
+    text = f"{food_name} {grams}г".strip()
+    name, est_grams, est_kcal, est_p, est_f, est_c = _estimate_macros_from_text(text)
+
+    final_grams = float(grams) if grams is not None else est_grams
+    final_kcal = float(calories) if calories is not None else est_kcal
+    final_p = float(protein) if protein is not None else est_p
+    final_f = float(fat) if fat is not None else est_f
+    final_c = float(carbs) if carbs is not None else est_c
+    day = log_date or date.today().isoformat()
+    now = datetime.now(timezone.utc).isoformat()
+
+    async with aiosqlite.connect(DB_PATH) as db:
+        cur = await db.execute(
+            """
+            INSERT INTO food_logs (user_id, food_name, grams, calories, protein, fat, carbs, log_date, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (user_id, (food_name or "").strip() or name, final_grams, final_kcal, final_p, final_f, final_c, day, now),
+        )
+        log_id = cur.lastrowid
+        await db.commit()
+
+    return {
+        "id": log_id,
+        "name": (food_name or "").strip() or name,
+        "grams": final_grams,
+        "calories": final_kcal,
+        "protein": final_p,
+        "fat": final_f,
+        "carbs": final_c,
+        "log_date": day,
     }
 
 
