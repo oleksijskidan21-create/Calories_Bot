@@ -3,7 +3,22 @@ import json
 import os
 import re
 import httpx
-from database import estimate_macros_fallback
+try:
+    from database import estimate_macros_fallback
+except ImportError:
+    def estimate_macros_fallback(text: str) -> dict:
+        return {
+            "title": text.strip() or "Страва",
+            "grams": 100,
+            "calories": 120,
+            "protein": 5.0,
+            "fat": 4.0,
+            "carbs": 15.0,
+            "fiber": 1.0,
+            "sugar": 2.0,
+            "salt": 0.3,
+            "advice": "Додано з базовою оцінкою (AI недоступний).",
+        }
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip()
