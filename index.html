@@ -14,7 +14,6 @@
       --green: #72a944;
       --green-soft: #eef5e8;
       --amber: #f5b400;
-      --amber-soft: #fff8e1;
       --red: #dc3545;
       --red-soft: #fdecec;
       --border: #e5e7eb;
@@ -70,7 +69,6 @@
       padding: 13px 6px; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center;
     }
     .quick-btn:last-child { border-right: none; }
-    .quick-btn:active { background: #f3f4f6; }
 
     .card {
       background: var(--card); border-radius: 16px; margin: 0 10px 12px; padding: 14px;
@@ -110,10 +108,9 @@
     .meal-left { display: flex; align-items: center; gap: 10px; }
     .meal-title { font-size: 15px; font-weight: 800; }
     .meal-kcal { font-size: 12px; color: var(--muted); }
-    .meal-actions { display: flex; align-items: center; gap: 8px; }
     .circle-plus {
       width: 26px; height: 26px; border-radius: 50%; border: none; background: var(--green);
-      color: #fff; font-size: 18px; line-height: 1; font-weight: 700; cursor: pointer;
+      color: #fff; font-size: 18px; line-height: 1; font-weight: 700; cursor: pointer; flex-shrink: 0;
     }
     .food-row {
       display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #f3f4f6;
@@ -164,7 +161,7 @@
     .modal-bg.open { display: flex; }
     .modal {
       background: #fff; width: 100%; max-width: 520px; border-top-left-radius: 20px; border-top-right-radius: 20px;
-      padding: 16px; max-height: 88vh; overflow-y: auto;
+      padding: 16px; max-height: 90vh; overflow-y: auto;
     }
     .modal h3 { margin: 0 0 12px; font-size: 17px; }
     .field { margin-bottom: 10px; }
@@ -184,11 +181,9 @@
     .stab.active { background: var(--green); color: #fff; border-color: var(--green); }
     .search-item {
       display: flex; align-items: center; justify-content: space-between; padding: 10px 0;
-      border-bottom: 1px solid #f0f0f0;
+      border-bottom: 1px solid #f0f0f0; gap: 8px; cursor: pointer;
     }
-    .water-row {
-      display: flex; align-items: center; justify-content: space-between; margin-top: 8px;
-    }
+    .water-row { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
     .water-btn {
       border: none; border-radius: 10px; padding: 6px 12px; background: #e0f2fe; color: #0369a1;
       font-weight: 800; cursor: pointer;
@@ -283,7 +278,7 @@
   <div class="modal-bg" id="searchModal" onclick="if(event.target===this)closeModal('searchModal')">
     <div class="modal">
       <h3>Пошук та додавання</h3>
-      <div class="field"><input id="searchQuery" placeholder="Пошук (напр. курячі, бутерброд, борщ)..." oninput="renderCatalog()" /></div>
+      <div class="field"><input id="searchQuery" placeholder="Пошук (напр. равіолі, курячі, борщ)..." oninput="debouncedSearch()" /></div>
       <div class="search-tabs">
         <button class="stab active" onclick="setSearchTab(this,'all')">Все</button>
         <button class="stab" onclick="setSearchTab(this,'product')">Продукти</button>
@@ -292,7 +287,7 @@
       </div>
       <div id="catalogResults" style="max-height:220px;overflow-y:auto;margin-bottom:12px;"></div>
       <hr style="border:none;border-top:1px solid var(--border);margin:10px 0;" />
-      <h3 style="font-size:15px;">Ручне додавання</h3>
+      <h3 style="font-size:15px;">Додати / скоригувати порцію</h3>
       <div class="field"><label>Прийом їжі</label>
         <select id="manualMeal">
           <option value="breakfast">Сніданок</option>
@@ -303,16 +298,16 @@
           <option value="snack3">Третій перекус</option>
         </select>
       </div>
-      <div class="field"><label>Назва</label><input id="manualName" placeholder="Наприклад: Бутерброд з яйцем" /></div>
+      <div class="field"><label>Назва</label><input id="manualName" placeholder="Оберіть зі списку або введіть вручну" /></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-        <div class="field"><label>Порція (г/мл)</label><input id="manualGrams" type="number" value="100" /></div>
-        <div class="field"><label>Ккал</label><input id="manualKcal" type="number" value="220" /></div>
+        <div class="field"><label>Порція (г/мл)</label><input id="manualGrams" type="number" value="100" oninput="recalcFromBase()" /></div>
+        <div class="field"><label>Ккал</label><input id="manualKcal" type="number" step="0.1" value="0" /></div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;">
-        <div class="field"><label>Б (г)</label><input id="manualP" type="number" value="10" /></div>
-        <div class="field"><label>В (г)</label><input id="manualC" type="number" value="20" /></div>
-        <div class="field"><label>Ж (г)</label><input id="manualF" type="number" value="8" /></div>
-        <div class="field"><label>Вол (г)</label><input id="manualFib" type="number" value="2" /></div>
+        <div class="field"><label>Б (г)</label><input id="manualP" type="number" step="0.1" value="0" /></div>
+        <div class="field"><label>В (г)</label><input id="manualC" type="number" step="0.1" value="0" /></div>
+        <div class="field"><label>Ж (г)</label><input id="manualF" type="number" step="0.1" value="0" /></div>
+        <div class="field"><label>Вол (г)</label><input id="manualFib" type="number" step="0.1" value="0" /></div>
       </div>
       <button class="btn-primary" onclick="submitManualFood()">Додати в раціон</button>
     </div>
@@ -366,20 +361,13 @@
       { key: "snack3", title: "Третій перекус", icon: "🍎" }
     ];
 
-    const DEMO_CATALOG = [
-      { name: "Запечені курячі крильця Барбекю", type: "dish", kcal: 199, p: 18, c: 5, f: 12, fib: 0.4 },
-      { name: "Курячі крильця у медово-соєвому соусі", type: "dish", kcal: 197, p: 17, c: 8, f: 11, fib: 0.3 },
-      { name: "Курячі білкові вафлі", type: "recipe", kcal: 99, p: 14, c: 4, f: 3, fib: 0.8 },
-      { name: "Яйця курячі смажені", type: "product", kcal: 196, p: 14, c: 1, f: 15, fib: 0 },
-      { name: "Нагетси курячі смажені", type: "dish", kcal: 268, p: 14, c: 18, f: 16, fib: 1.0 },
-      { name: "Борщ з курятиною", type: "recipe", kcal: 46, p: 3.2, c: 5.5, f: 1.4, fib: 1.6 },
-      { name: "Волоські горіхи", type: "product", kcal: 654, p: 15, c: 14, f: 65, fib: 6.7 }
-    ];
-
     let dayData = null;
     let selectedIds = new Set();
     let activeSearchTab = "all";
     let nutExpanded = true;
+    let lastCatalogItems = [];
+    let selectedBasePer100 = null;
+    let searchTimer = null;
 
     const dp = document.getElementById("datePicker");
     dp.value = new Date().toISOString().slice(0, 10);
@@ -483,9 +471,7 @@
                 <div class="meal-kcal">${sumKcal} ккал</div>
               </div>
             </div>
-            <div class="meal-actions">
-              <button class="circle-plus" onclick="openSearchModal('${m.key}')">+</button>
-            </div>
+            <button class="circle-plus" onclick="openSearchModal('${m.key}')">+</button>
           </div>
           ${rowsHtml}
         </div>`;
@@ -556,52 +542,68 @@
 
     function openSearchModal(mealType) {
       document.getElementById("manualMeal").value = mealType;
-      renderCatalog();
+      selectedBasePer100 = null;
       openModal("searchModal");
+      fetchCatalog();
     }
 
     function setSearchTab(btn, tab) {
       activeSearchTab = tab;
       document.querySelectorAll(".stab").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
-      renderCatalog();
+      fetchCatalog();
     }
 
-    function renderCatalog() {
-      const q = (document.getElementById("searchQuery").value || "").toLowerCase();
+    function debouncedSearch() {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(fetchCatalog, 220);
+    }
+
+    async function fetchCatalog() {
+      const q = (document.getElementById("searchQuery").value || "").trim();
       const box = document.getElementById("catalogResults");
-      const items = DEMO_CATALOG.filter(c =>
-        (activeSearchTab === "all" || c.type === activeSearchTab) &&
-        (!q || c.name.toLowerCase().includes(q))
-      );
-      box.innerHTML = items.map((c, idx) => `
-        <div class="search-item">
+      box.innerHTML = "<div style='color:var(--muted);font-size:13px;padding:8px 0;'>Пошук...</div>";
+      const res = await fetch(`/api/foods/search?q=${encodeURIComponent(q)}&category=${encodeURIComponent(activeSearchTab)}`);
+      const data = await res.json();
+      lastCatalogItems = data.items || [];
+      box.innerHTML = lastCatalogItems.map((c, idx) => `
+        <div class="search-item" onclick="selectCatalogItem(${idx})">
           <div>
             <div style="font-size:14px;font-weight:700;">${c.name}</div>
-            <div style="font-size:12px;color:var(--muted);">${c.kcal} ккал / 100 г</div>
+            <div style="font-size:12px;color:var(--muted);">${c.kcal} ккал · Б ${c.protein} · В ${c.carbs} · Ж ${c.fat} / 100 г</div>
           </div>
-          <button class="circle-plus" onclick="quickAddCatalog(${DEMO_CATALOG.indexOf(c)})">+</button>
-        </div>`).join("") || "<div style='color:var(--muted);font-size:13px;'>Нічого не знайдено</div>";
+          <button class="circle-plus" onclick="event.stopPropagation();selectCatalogItem(${idx})">+</button>
+        </div>`).join("") || "<div style='color:var(--muted);font-size:13px;padding:8px 0;'>Нічого не знайдено — заповніть вручну нижче</div>";
     }
 
-    async function quickAddCatalog(idx) {
-      const c = DEMO_CATALOG[idx];
-      await fetch("/api/food", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          user_id: userId, log_date: dp.value, meal_type: document.getElementById("manualMeal").value,
-          name: c.name, portion_label: "порція (100 г)", grams: 100,
-          kcal: c.kcal, protein: c.p, carbs: c.c, fat: c.f, fiber: c.fib
-        })
-      });
-      closeModal("searchModal");
-      loadDay();
+    function selectCatalogItem(idx) {
+      const c = lastCatalogItems[idx];
+      if (!c) return;
+      selectedBasePer100 = c;
+      document.getElementById("manualName").value = c.name;
+      if (!Number(document.getElementById("manualGrams").value)) {
+        document.getElementById("manualGrams").value = 100;
+      }
+      recalcFromBase();
+    }
+
+    function recalcFromBase() {
+      if (!selectedBasePer100) return;
+      const g = Math.max(0, Number(document.getElementById("manualGrams").value || 0));
+      const f = g / 100.0;
+      document.getElementById("manualKcal").value = (selectedBasePer100.kcal * f).toFixed(1);
+      document.getElementById("manualP").value = (selectedBasePer100.protein * f).toFixed(1);
+      document.getElementById("manualC").value = (selectedBasePer100.carbs * f).toFixed(1);
+      document.getElementById("manualF").value = (selectedBasePer100.fat * f).toFixed(1);
+      document.getElementById("manualFib").value = ((selectedBasePer100.fiber || 0) * f).toFixed(1);
     }
 
     async function submitManualFood() {
-      const name = document.getElementById("manualName").value.trim();
+      const name = document.getElementById("manualName").value.trim() || document.getElementById("searchQuery").value.trim();
       if (!name) return;
       const g = Number(document.getElementById("manualGrams").value || 100);
+      const sugar = selectedBasePer100 ? Number(((selectedBasePer100.sugar || 0) * g / 100).toFixed(1)) : 0;
+      const salt = selectedBasePer100 ? Number(((selectedBasePer100.salt || 0) * g / 100).toFixed(2)) : 0;
       await fetch("/api/food", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -611,10 +613,14 @@
           protein: Number(document.getElementById("manualP").value || 0),
           carbs: Number(document.getElementById("manualC").value || 0),
           fat: Number(document.getElementById("manualF").value || 0),
-          fiber: Number(document.getElementById("manualFib").value || 0)
+          fiber: Number(document.getElementById("manualFib").value || 0),
+          sugar, salt,
+          source: selectedBasePer100 ? "catalog" : "manual"
         })
       });
+      selectedBasePer100 = null;
       document.getElementById("manualName").value = "";
+      document.getElementById("searchQuery").value = "";
       closeModal("searchModal");
       loadDay();
     }
@@ -658,7 +664,7 @@
         <b>Порція:</b> ${it.portion_label}<br/>
         <b>Калорії:</b> ${it.kcal} ккал<br/>
         <b>Білки:</b> ${it.protein} г · <b>Вуглеводи:</b> ${it.carbs} г · <b>Жири:</b> ${it.fat} г<br/>
-        <b>Волокна:</b> ${it.fiber} г`;
+        <b>Волокна:</b> ${it.fiber} г · <b>Цукор:</b> ${it.sugar} г · <b>Сіль:</b> ${it.salt} г`;
       openModal("infoModal");
     }
 

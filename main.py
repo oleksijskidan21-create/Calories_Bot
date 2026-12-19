@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from datetime import date
 from typing import Optional
 
+import httpx
 import uvicorn
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, HTMLResponse
@@ -11,6 +12,8 @@ from pydantic import BaseModel
 
 from database import (
     init_db,
+    search_foods_db,
+    upsert_catalog_food,
     get_day_summary,
     add_food_entry,
     bulk_delete_entries,
@@ -72,6 +75,63 @@ class WaterReq(BaseModel):
     delta_ml: int = 250
 
 
+async def _fetch_openfoodfacts(query: str) -> list[dict]:
+    q = (query or "").strip()
+    if len(q) < 2:
+        return []
+    results = []
+    try:
+        async with httpx.AsyncClient(timeout=4.5) as client:
+            if q.isdigit() and len(q) >= 8:
+                resp = await client.get(f"https://world.openfoodfacts.org/api/v0/product/{q}.json")
+                if resp.status_code == 200:
+                    data = resp.json()
+                    if data.get("status") == 1 and data.get("product"):
+                        products = [data["product"]]
+                    else:
+                        products = []
+                else:
+                    products = []
+            else:
+                resp = await client.get(
+                    "https://world.openfoodfacts.org/cgi/search.pl",
+                    params={
+                        "search_terms": q,
+                        "search_simple": 1,
+                        "action": "process",
+                        "json": 1,
+                        "page_size": 10,
+                        "lc": "uk",
+                    },
+                )
+                products = resp.json().get("products", []) if resp.status_code == 200 else []
+
+            for p in products:
+                name = (p.get("product_name_uk") or p.get("product_name") or "").strip()
+                nut = p.get("nutriments") or {}
+                kcal = nut.get("energy-kcal_100g") or nut.get("energy-kcal")
+                if not name or kcal is None:
+                    continue
+                item = {
+                    "name": name,
+                    "category": "product",
+                    "barcode": p.get("code"),
+                    "kcal": round(float(kcal or 0), 1),
+                    "protein": round(float(nut.get("proteins_100g") or 0), 1),
+                    "carbs": round(float(nut.get("carbohydrates_100g") or 0), 1),
+                    "fat": round(float(nut.get("fat_100g") or 0), 1),
+                    "fiber": round(float(nut.get("fiber_100g") or 0), 1),
+                    "sugar": round(float(nut.get("sugars_100g") or 0), 1),
+                    "salt": round(float(nut.get("salt_100g") or 0), 2),
+                    "source": "off",
+                }
+                results.append(item)
+                await upsert_catalog_food(item)
+    except Exception:
+        pass
+    return results
+
+
 @app.get("/")
 async def index():
     if os.path.exists("static/index.html"):
@@ -79,6 +139,19 @@ async def index():
     if os.path.exists("index.html"):
         return FileResponse("index.html")
     return HTMLResponse("<h1>index.html not found</h1>")
+
+
+@app.get("/api/foods/search")
+async def api_search_foods(q: str = "", category: str = "all"):
+    items = await search_foods_db(q, category, limit=30)
+    if q.strip() and len(items) < 5:
+        off_items = await _fetch_openfoodfacts(q)
+        existing_names = {x["name"].lower() for x in items}
+        for o in off_items:
+            if o["name"].lower() not in existing_names:
+                items.append(o)
+                existing_names.add(o["name"].lower())
+    return {"items": items}
 
 
 @app.get("/api/day")
