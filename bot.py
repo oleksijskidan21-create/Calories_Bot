@@ -62,12 +62,14 @@ async def cmd_today(message: types.Message) -> None:
     summary = await get_today_summary(message.from_user.id)
     profile = await get_user_profile(message.from_user.id)
     goal = profile.get("daily_calories", 2000) if profile else 2000
+    water = summary.get("water_ml", 0)
     await message.answer(
         f"📊 <b>Сьогодні:</b>\n"
         f"🔥 Калорії: <b>{summary.get('calories', 0):.0f} / {goal}</b> ккал\n"
         f"🥩 Білки: <b>{summary.get('protein', 0):.1f}</b> г\n"
         f"🥑 Жири: <b>{summary.get('fat', 0):.1f}</b> г\n"
-        f"🍞 Вуглеводи: <b>{summary.get('carbs', 0):.1f}</b> г",
+        f"🍞 Вуглеводи: <b>{summary.get('carbs', 0):.1f}</b> г\n"
+        f"💧 Вода: <b>{water}</b> мл",
         reply_markup=main_kb(),
     )
 
