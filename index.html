@@ -3,38 +3,134 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Калорії та КБЖУ</title>
+  <title>CaloLaba — Калорії та КБЖУ</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
-    body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 16px; }
-    .card { background: #1e293b; border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+    :root {
+      --bg: #0b1120;
+      --card: rgba(30, 41, 59, 0.86);
+      --border: rgba(148, 163, 184, 0.18);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --accent2: #38bdf8;
+      --gold: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 15% 10%, rgba(34, 197, 94, 0.22), transparent 40%),
+        radial-gradient(circle at 85% 0%, rgba(56, 189, 248, 0.2), transparent 42%),
+        var(--bg);
+      padding: 14px;
+      min-height: 100vh;
+    }
+    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .brand { font-size: 20px; font-weight: 800; letter-spacing: -0.3px; }
+    .badge {
+      padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.45);
+      cursor: pointer;
+    }
+    .badge.pro { background: rgba(34, 197, 94, 0.2); color: #86efac; border-color: rgba(34, 197, 94, 0.5); }
+    .card {
+      background: var(--card); backdrop-filter: blur(12px);
+      border: 1px solid var(--border); border-radius: 18px; padding: 15px; margin-bottom: 12px;
+    }
+    .ring-wrap { display: flex; align-items: center; gap: 16px; }
+    .ring {
+      width: 96px; height: 96px; border-radius: 50%;
+      background: conic-gradient(var(--accent) var(--pct, 0%), rgba(148,163,184,0.18) 0);
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+    .ring-inner {
+      width: 74px; height: 74px; border-radius: 50%; background: #0f172a;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .ring-num { font-size: 18px; font-weight: 800; line-height: 1; }
+    .ring-sub { font-size: 10px; color: var(--muted); }
     .row { display: flex; gap: 8px; margin-bottom: 8px; }
-    input, button { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid #334155; font-size: 14px; }
-    input { background: #0f172a; color: #fff; }
-    button { background: #22c55e; color: #052e16; font-weight: 700; border: none; cursor: pointer; }
-    .muted { color: #94a3b8; font-size: 13px; }
-    .log { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #334155; }
+    input, button {
+      width: 100%; padding: 10px 12px; border-radius: 12px;
+      border: 1px solid var(--border); font-size: 14px; outline: none;
+    }
+    input { background: rgba(15, 23, 42, 0.85); color: #fff; }
+    .btn-green { background: linear-gradient(135deg, #22c55e, #16a34a); color: #052e16; font-weight: 800; border: none; cursor: pointer; }
+    .btn-gold { background: linear-gradient(135deg, #f59e0b, #eab308); color: #1f1300; font-weight: 800; border: none; cursor: pointer; }
+    .btn-sky { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.38); font-weight: 700; cursor: pointer; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 10px; }
+    .day { background: rgba(15, 23, 42, 0.7); border: 1px solid var(--border); border-radius: 10px; padding: 6px 4px; text-align: center; font-size: 11px; }
+    .log { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--border); }
+    .log:last-child { border-bottom: none; }
+    .del { width: auto; padding: 5px 9px; font-size: 12px; background: rgba(239,68,68,0.18); color: #fca5a5; border-color: rgba(239,68,68,0.4); cursor: pointer; }
+    .grid-micro { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+    .pill { background: rgba(15, 23, 42, 0.75); border: 1px solid var(--border); border-radius: 10px; padding: 7px 6px; text-align: center; font-size: 11px; }
   </style>
 </head>
 <body>
+  <div class="top">
+    <div class="brand">🥗 CaloLaba</div>
+    <div id="proBadge" class="badge" onclick="toggleProBox()">FREE • PRO</div>
+  </div>
+
   <div class="card">
-    <div id="kcal" style="font-size:28px;font-weight:800;">0 / 2000 ккал</div>
-    <div id="macros" class="muted">Б: 0г • Ж: 0г • В: 0г</div>
-    <div id="micro" class="muted" style="margin-top:6px;"></div>
+    <div class="ring-wrap">
+      <div class="ring" id="ring"><div class="ring-inner"><div class="ring-num" id="pctText">0%</div><div class="ring-sub">ціль</div></div></div>
+      <div style="flex:1;">
+        <div id="kcal" style="font-size:22px;font-weight:800;">0 / 2000 ккал</div>
+        <div id="macros" class="muted" style="margin-top:4px;">Б: 0г • Ж: 0г • В: 0г</div>
+        <div id="meta" class="muted" style="margin-top:4px;">Записів: 0/10</div>
+      </div>
+    </div>
+
+    <div class="grid-micro" id="microBox"></div>
+    <div class="week" id="weekBox"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="align-items:center; margin-bottom:6px;">
+      <div id="waterText" style="font-weight:700;">💧 Вода: 0 / 2000 мл</div>
+      <button class="btn-sky" style="max-width:120px; padding:7px 10px;" onclick="addWater(250)">+250 мл</button>
+    </div>
+    <div class="row" style="margin-bottom:0;">
+      <input id="goalInput" type="number" placeholder="Денна ціль ккал (напр. 2200)" />
+      <button class="btn-sky" style="max-width:120px;" onclick="saveGoal()">Ціль</button>
+    </div>
   </div>
 
   <div class="card">
     <div class="row">
-      <input id="title" placeholder="Страва (напр. Курка)" />
-      <input id="calories" type="number" placeholder="ккал" style="max-width:110px;" />
+      <input id="title" placeholder="Страва (напр. Куряче філе)" />
+      <input id="calories" type="number" placeholder="ккал" style="max-width:105px;" />
     </div>
     <div class="row">
-      <input id="protein" type="number" placeholder="Б" />
-      <input id="fat" type="number" placeholder="Ж" />
-      <input id="carbs" type="number" placeholder="В" />
+      <input id="protein" type="number" placeholder="Білки г" />
+      <input id="fat" type="number" placeholder="Жири г" />
+      <input id="carbs" type="number" placeholder="Вуглеводи г" />
     </div>
-    <button onclick="addFood()">Додати запис</button>
+    <div id="proMicroInputs" class="row" style="display:none;">
+      <input id="sugar" type="number" placeholder="Цукор г" />
+      <input id="sodium" type="number" placeholder="Сіль мг" />
+      <input id="calcium" type="number" placeholder="Ca мг" />
+      <input id="magnesium" type="number" placeholder="Mg мг" />
+    </div>
+    <button class="btn-green" onclick="addFood()">+ Додати запис</button>
     <div id="msg" class="muted" style="margin-top:8px;"></div>
+  </div>
+
+  <div class="card" id="proBox" style="display:none;">
+    <div style="font-weight:800; margin-bottom:8px;">💎 PRO-підписка (Telegram Stars)</div>
+    <div class="row">
+      <button class="btn-gold" onclick="buyPro('month')">500 ⭐ / міс</button>
+      <button class="btn-gold" onclick="buyPro('year')">1800 ⭐ / рік</button>
+    </div>
+    <div class="row" style="margin-bottom:0;">
+      <input id="adminCode" placeholder="Адмін-код PRO (ADMIN_PRO_CODE)" />
+      <button class="btn-sky" style="max-width:130px;" onclick="activateAdminCode()">Активація</button>
+    </div>
   </div>
 
   <div class="card" id="logs"></div>
@@ -44,17 +140,46 @@
     if (tg) { tg.ready(); tg.expand(); }
     const userId = tg?.initDataUnsafe?.user?.id || 1001;
 
+    function toggleProBox() {
+      const el = document.getElementById("proBox");
+      el.style.display = el.style.display === "none" ? "block" : "none";
+    }
+
     async function loadState() {
       const r = await fetch(`/api/state?user_id=${userId}`);
       const d = await r.json();
+      const pct = Math.min(100, Math.round((d.totals.calories / Math.max(1, d.daily_goal)) * 100));
+      document.getElementById("ring").style.setProperty("--pct", pct + "%");
+      document.getElementById("pctText").textContent = pct + "%";
       document.getElementById("kcal").textContent = `${d.totals.calories} / ${d.daily_goal} ккал`;
-      document.getElementById("macros").textContent =
-        `Б: ${d.totals.protein}г • Ж: ${d.totals.fat}г • В: ${d.totals.carbs}г • Записів: ${d.count}${d.is_pro ? " (PRO)" : "/" + d.limit}`;
-      document.getElementById("micro").textContent = d.is_pro
-        ? `Цукор: ${d.totals.sugar}г • Сіль: ${d.totals.sodium}мг • Ca: ${d.totals.calcium}мг • Mg: ${d.totals.magnesium}мг`
-        : "🔒 Мікроелементи доступні в PRO";
-      document.getElementById("logs").innerHTML = d.logs.map(x =>
-        `<div class="log"><span>${x.title}</span><b>${x.calories} ккал</b></div>`
+      document.getElementById("macros").textContent = `Б: ${d.totals.protein}г • Ж: ${d.totals.fat}г • В: ${d.totals.carbs}г`;
+      document.getElementById("meta").textContent = `Записів: ${d.count}${d.is_pro ? " • Безліміт PRO" : "/" + d.limit}`;
+      document.getElementById("waterText").textContent = `💧 Вода: ${d.water_ml} / ${d.water_goal_ml} мл`;
+
+      const badge = document.getElementById("proBadge");
+      badge.textContent = d.is_pro ? "PRO АКТИВНИЙ" : "FREE • PRO";
+      badge.className = d.is_pro ? "badge pro" : "badge";
+      document.getElementById("proMicroInputs").style.display = d.is_pro ? "flex" : "none";
+
+      document.getElementById("microBox").innerHTML = d.is_pro
+        ? `<div class="pill">Цукор<br><b>${d.totals.sugar}г</b></div>
+           <div class="pill">Сіль<br><b>${d.totals.sodium}мг</b></div>
+           <div class="pill">Ca<br><b>${d.totals.calcium}мг</b></div>
+           <div class="pill">Mg<br><b>${d.totals.magnesium}мг</b></div>`
+        : `<div class="pill" style="grid-column:span 4;color:#94a3b8;">🔒 Мікроелементи (цукор, сіль, Ca, Mg) відкриваються в PRO</div>`;
+
+      document.getElementById("weekBox").innerHTML = (d.week || []).map(w =>
+        `<div class="day"><div class="muted">${w.date.slice(5)}</div><b>${Math.round(w.calories)}</b></div>`
+      ).join("");
+
+      document.getElementById("logs").innerHTML = (d.logs || []).map(x =>
+        `<div class="log">
+          <div><b>${x.title}</b><div class="muted">Б:${x.protein} Ж:${x.fat} В:${x.carbs}</div></div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <b>${x.calories} ккал</b>
+            <button class="del" onclick="delFood(${x.id})">✕</button>
+          </div>
+        </div>`
       ).join("") || `<div class="muted">Поки немає записів за сьогодні.</div>`;
     }
 
@@ -69,10 +194,64 @@
           protein: Number(document.getElementById("protein").value || 0),
           fat: Number(document.getElementById("fat").value || 0),
           carbs: Number(document.getElementById("carbs").value || 0),
+          sugar: Number(document.getElementById("sugar")?.value || 0),
+          sodium: Number(document.getElementById("sodium")?.value || 0),
+          calcium: Number(document.getElementById("calcium")?.value || 0),
+          magnesium: Number(document.getElementById("magnesium")?.value || 0),
         })
       });
       const data = await res.json();
       document.getElementById("msg").textContent = res.ok ? "Збережено" : (data.detail || "Помилка");
+      loadState();
+    }
+
+    async function delFood(id) {
+      await fetch(`/api/food/${id}?user_id=${userId}`, { method: "DELETE" });
+      loadState();
+    }
+
+    async function addWater(ml) {
+      await fetch("/api/water", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: userId, ml })
+      });
+      loadState();
+    }
+
+    async function saveGoal() {
+      const goal = Number(document.getElementById("goalInput").value || 2000);
+      await fetch("/api/goal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: userId, daily_goal: goal })
+      });
+      loadState();
+    }
+
+    async function buyPro(plan) {
+      const r = await fetch("/api/payments/create-invoice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: userId, plan })
+      });
+      const d = await r.json();
+      if (d.invoice_link && tg?.openInvoice) {
+        tg.openInvoice(d.invoice_link, (st) => { if (st === "paid") setTimeout(loadState, 800); });
+      } else if (d.invoice_link) {
+        window.open(d.invoice_link, "_blank");
+      }
+    }
+
+    async function activateAdminCode() {
+      const code = document.getElementById("adminCode").value;
+      const r = await fetch("/api/admin/activate-pro", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: userId, code, days: 365 })
+      });
+      const d = await r.json();
+      document.getElementById("msg").textContent = r.ok ? "✅ PRO активовано!" : (d.detail || "Невірний код");
       loadState();
     }
 
