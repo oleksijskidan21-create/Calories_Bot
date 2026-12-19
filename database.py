@@ -68,6 +68,10 @@ async def init_db() -> None:
                 protein REAL DEFAULT 0,
                 fat REAL DEFAULT 0,
                 carbs REAL DEFAULT 0,
+                sugar REAL DEFAULT 0,
+                sodium REAL DEFAULT 0,
+                calcium REAL DEFAULT 0,
+                magnesium REAL DEFAULT 0,
                 log_date TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
@@ -100,12 +104,21 @@ async def init_db() -> None:
         await db.commit()
 
 
+def _is_future_iso(iso_str: str | None) -> bool:
+    if not iso_str:
+        return False
+    try:
+        return datetime.fromisoformat(iso_str) > datetime.now(timezone.utc)
+    except Exception:
+        return False
+
+
 async def ensure_user(user_id: int, username: str = "", full_name: str = "") -> dict:
     await init_db()
     now = datetime.now(timezone.utc).isoformat()
     async with aiosqlite.connect(DB_PATH) as db:
         db.row_factory = aiosqlite.Row
-        cur = await db.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
+        cur = await db.execute("SELECT * FROM users WHERE user_id = ?", (int(user_id),))
         row = await cur.fetchone()
         if not row:
             await db.execute(
@@ -113,10 +126,10 @@ async def ensure_user(user_id: int, username: str = "", full_name: str = "") -> 
                 INSERT INTO users (user_id, username, full_name, created_at)
                 VALUES (?, ?, ?, ?)
                 """,
-                (user_id, username or "", full_name or "", now),
+                (int(user_id), username or "", full_name or "", now),
             )
             await db.commit()
-            cur = await db.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
+            cur = await db.execute("SELECT * FROM users WHERE user_id = ?", (int(user_id),))
             row = await cur.fetchone()
         return dict(row)
 
@@ -125,38 +138,29 @@ async def get_user_profile(user_id: int) -> dict:
     return await ensure_user(user_id)
 
 
-async def update_user_profile(
-    user_id: int,
-    daily_calories: int = 2000,
-    protein_goal: float = 120,
-    fat_goal: float = 65,
-    carbs_goal: float = 220,
-    water_goal: int = 2000,
-) -> dict:
+async def set_daily_goal(user_id: int, daily_goal: int) -> int:
     await ensure_user(user_id)
+    goal = max(800, int(daily_goal))
     async with aiosqlite.connect(DB_PATH) as db:
         await db.execute(
-            """
-            UPDATE users
-            SET daily_calories = ?, protein_goal = ?, fat_goal = ?, carbs_goal = ?, water_goal = ?
-            WHERE user_id = ?
-            """,
-            (int(daily_calories), float(protein_goal), float(fat_goal), float(carbs_goal), int(water_goal), user_id),
+            "UPDATE users SET daily_calories = ? WHERE user_id = ?",
+            (goal, int(user_id)),
         )
         await db.commit()
-    return await get_user_profile(user_id)
+    return goal
 
 
-async def set_user_pro(user_id: int, days: int = 30) -> dict:
+async def set_pro(user_id: int, days: int = 365) -> dict:
     await ensure_user(user_id)
-    pro_until = (datetime.now(timezone.utc) + timedelta(days=days)).isoformat() if days > 0 else None
+    pro_until = (datetime.now(timezone.utc) + timedelta(days=int(days))).isoformat() if int(days) > 0 else None
+    is_pro = 1 if int(days) > 0 else 0
     async with aiosqlite.connect(DB_PATH) as db:
         await db.execute(
             "UPDATE users SET is_pro = ?, pro_until = ? WHERE user_id = ?",
-            (1 if days > 0 else 0, pro_until, user_id),
+            (is_pro, pro_until, int(user_id)),
         )
         await db.commit()
-    return await get_user_profile(user_id)
+    return {"is_pro": bool(is_pro), "pro_until": pro_until, "days": int(days)}
 
 
 def _estimate_macros_from_text(text: str) -> tuple[str, float, float, float, float, float]:
@@ -164,11 +168,11 @@ def _estimate_macros_from_text(text: str) -> tuple[str, float, float, float, flo
     lower = raw.lower()
 
     grams = 100.0
-    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:г|гр|g|мл|ml)\b", lower)
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:г|гр|g|мл|ml)", lower)
     if m:
         grams = float(m.group(1).replace(",", "."))
     else:
-        m_num = re.search(r"\b(\d+(?:[.,]\d+)?)\b", lower)
+        m_num = re.search(r"(\d+(?:[.,]\d+)?)", lower)
         if m_num:
             val = float(m_num.group(1).replace(",", "."))
             if 10 <= val <= 2000:
@@ -196,111 +200,93 @@ def _estimate_macros_from_text(text: str) -> tuple[str, float, float, float, flo
     )
 
 
-async def add_quick_food(user_id: int, text: str) -> dict | None:
-    cleaned = (text or "").strip()
-    if not cleaned:
-        return None
+async def add_food_entry(user_id: int, entry: dict | str, grams: float = 100.0) -> tuple[bool, str]:
     await ensure_user(user_id)
-    name, grams, kcal, protein, fat, carbs = _estimate_macros_from_text(cleaned)
-    return await add_food_entry(
-        user_id=user_id,
-        food_name=name,
-        grams=grams,
-        calories=kcal,
-        protein=protein,
-        fat=fat,
-        carbs=carbs,
-    )
-
-
-async def add_food_entry(
-    user_id: int,
-    food_name: str,
-    grams: float = 100.0,
-    calories: float | None = None,
-    protein: float | None = None,
-    fat: float | None = None,
-    carbs: float | None = None,
-    log_date: str | None = None,
-) -> dict:
-    await ensure_user(user_id)
-    text = f"{food_name} {grams}г".strip()
-    name, est_grams, est_kcal, est_p, est_f, est_c = _estimate_macros_from_text(text)
-
-    final_grams = float(grams) if grams is not None else est_grams
-    final_kcal = float(calories) if calories is not None else est_kcal
-    final_p = float(protein) if protein is not None else est_p
-    final_f = float(fat) if fat is not None else est_f
-    final_c = float(carbs) if carbs is not None else est_c
-    day = log_date or date.today().isoformat()
     now = datetime.now(timezone.utc).isoformat()
+    today = date.today().isoformat()
 
-    async with aiosqlite.connect(DB_PATH) as db:
-        cur = await db.execute(
-            """
-            INSERT INTO food_logs (user_id, food_name, grams, calories, protein, fat, carbs, log_date, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (user_id, (food_name or "").strip() or name, final_grams, final_kcal, final_p, final_f, final_c, day, now),
-        )
-        log_id = cur.lastrowid
-        await db.commit()
+    if isinstance(entry, str):
+        cleaned = entry.strip()
+        if not cleaned:
+            return False, "Порожній опис страви"
+        title, est_grams, kcal, protein, fat, carbs = _estimate_macros_from_text(cleaned)
+        payload = {
+            "title": title,
+            "grams": est_grams,
+            "calories": kcal,
+            "protein": protein,
+            "fat": fat,
+            "carbs": carbs,
+        }
+    else:
+        payload = dict(entry or {})
+        title = (payload.get("title") or payload.get("food_name") or "").strip() or "Страва"
+        grams_val = float(payload.get("grams") or grams or 100.0)
+        kcal_raw = payload.get("calories")
+        if kcal_raw is None or float(kcal_raw) <= 0:
+            _, est_grams, est_kcal, est_p, est_f, est_c = _estimate_macros_from_text(f"{title} {grams_val}г")
+            payload["grams"] = grams_val or est_grams
+            payload["calories"] = est_kcal
+            payload.setdefault("protein", est_p)
+            payload.setdefault("fat", est_f)
+            payload.setdefault("carbs", est_c)
+        else:
+            payload["grams"] = grams_val
 
-    return {
-        "id": log_id,
-        "name": (food_name or "").strip() or name,
-        "grams": final_grams,
-        "calories": final_kcal,
-        "protein": final_p,
-        "fat": final_f,
-        "carbs": final_c,
-        "log_date": day,
-    }
-
-
-async def get_food_logs_by_date(user_id: int, target_date: str | None = None) -> list[dict]:
-    await ensure_user(user_id)
-    day = target_date or date.today().isoformat()
-    async with aiosqlite.connect(DB_PATH) as db:
-        db.row_factory = aiosqlite.Row
-        cur = await db.execute(
-            """
-            SELECT * FROM food_logs
-            WHERE user_id = ? AND log_date = ?
-            ORDER BY id DESC
-            """,
-            (user_id, day),
-        )
-        return [dict(r) for r in await cur.fetchall()]
-
-
-async def delete_food_log(user_id: int, log_id: int) -> None:
-    await init_db()
     async with aiosqlite.connect(DB_PATH) as db:
         await db.execute(
-            "DELETE FROM food_logs WHERE id = ? AND user_id = ?",
-            (log_id, user_id),
+            """
+            INSERT INTO food_logs (
+                user_id, food_name, grams, calories, protein, fat, carbs,
+                sugar, sodium, calcium, magnesium, log_date, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                int(user_id),
+                title[:120],
+                float(payload.get("grams") or 100.0),
+                float(payload.get("calories") or 0.0),
+                float(payload.get("protein") or 0.0),
+                float(payload.get("fat") or 0.0),
+                float(payload.get("carbs") or 0.0),
+                float(payload.get("sugar") or 0.0),
+                float(payload.get("sodium") or 0.0),
+                float(payload.get("calcium") or 0.0),
+                float(payload.get("magnesium") or 0.0),
+                today,
+                now,
+            ),
         )
         await db.commit()
+    return True, "ok"
 
 
-async def add_water(user_id: int, amount_ml: int = 250, log_date: str | None = None) -> dict:
+async def delete_food_entry(user_id: int, entry_id: int) -> bool:
+    await init_db()
+    async with aiosqlite.connect(DB_PATH) as db:
+        cur = await db.execute(
+            "DELETE FROM food_logs WHERE id = ? AND user_id = ?",
+            (int(entry_id), int(user_id)),
+        )
+        await db.commit()
+        return (cur.rowcount or 0) > 0
+
+
+async def add_water(user_id: int, ml: int = 250, log_date: str | None = None) -> int:
     await ensure_user(user_id)
     day = log_date or date.today().isoformat()
     now = datetime.now(timezone.utc).isoformat()
-    amt = int(amount_ml)
     async with aiosqlite.connect(DB_PATH) as db:
-        cur = await db.execute(
+        await db.execute(
             """
             INSERT INTO water_logs (user_id, amount_ml, log_date, created_at)
             VALUES (?, ?, ?, ?)
             """,
-            (user_id, amt, day, now),
+            (int(user_id), int(ml), day, now),
         )
-        log_id = cur.lastrowid
         await db.commit()
-    total = await get_water_total(user_id, day)
-    return {"id": log_id, "amount_ml": amt, "total_ml": total, "log_date": day}
+    return await get_water_total(user_id, day)
 
 
 async def get_water_total(user_id: int, target_date: str | None = None) -> int:
@@ -309,84 +295,101 @@ async def get_water_total(user_id: int, target_date: str | None = None) -> int:
     async with aiosqlite.connect(DB_PATH) as db:
         cur = await db.execute(
             "SELECT COALESCE(SUM(amount_ml), 0) FROM water_logs WHERE user_id = ? AND log_date = ?",
-            (user_id, day),
+            (int(user_id), day),
         )
         row = await cur.fetchone()
         return int(row[0]) if row else 0
 
 
-async def add_weight(user_id: int, weight_kg: float, log_date: str | None = None) -> dict:
-    await ensure_user(user_id)
-    day = log_date or date.today().isoformat()
-    now = datetime.now(timezone.utc).isoformat()
-    w = float(weight_kg)
-    async with aiosqlite.connect(DB_PATH) as db:
-        cur = await db.execute(
-            """
-            INSERT INTO weight_logs (user_id, weight_kg, log_date, created_at)
-            VALUES (?, ?, ?, ?)
-            """,
-            (user_id, w, day, now),
-        )
-        log_id = cur.lastrowid
-        await db.commit()
-    return {"id": log_id, "weight_kg": w, "log_date": day}
-
-
-async def get_weight_logs(user_id: int, limit: int = 30) -> list[dict]:
-    await ensure_user(user_id)
-    async with aiosqlite.connect(DB_PATH) as db:
-        db.row_factory = aiosqlite.Row
-        cur = await db.execute(
-            "SELECT * FROM weight_logs WHERE user_id = ? ORDER BY log_date DESC, id DESC LIMIT ?",
-            (user_id, limit),
-        )
-        return [dict(r) for r in await cur.fetchall()]
-
-
-async def add_sleep(user_id: int, hours: float, log_date: str | None = None) -> dict:
-    await ensure_user(user_id)
-    day = log_date or date.today().isoformat()
-    now = datetime.now(timezone.utc).isoformat()
-    h = float(hours)
-    async with aiosqlite.connect(DB_PATH) as db:
-        cur = await db.execute(
-            """
-            INSERT INTO sleep_logs (user_id, hours, log_date, created_at)
-            VALUES (?, ?, ?, ?)
-            """,
-            (user_id, h, day, now),
-        )
-        log_id = cur.lastrowid
-        await db.commit()
-    return {"id": log_id, "hours": h, "log_date": day}
-
-
-async def get_today_summary(user_id: int, target_date: str | None = None) -> dict:
-    await ensure_user(user_id)
+async def get_day_state(user_id: int, target_date: str | None = None) -> dict:
+    user = await ensure_user(user_id)
     day = target_date or date.today().isoformat()
     async with aiosqlite.connect(DB_PATH) as db:
         db.row_factory = aiosqlite.Row
         cur = await db.execute(
             """
             SELECT
-                COALESCE(SUM(calories), 0) AS calories,
-                COALESCE(SUM(protein), 0) AS protein,
-                COALESCE(SUM(fat), 0) AS fat,
-                COALESCE(SUM(carbs), 0) AS carbs,
-                COUNT(*) AS meals_count
+                id,
+                food_name AS title,
+                grams,
+                calories,
+                protein,
+                fat,
+                carbs,
+                sugar,
+                sodium,
+                calcium,
+                magnesium,
+                created_at
             FROM food_logs
             WHERE user_id = ? AND log_date = ?
+            ORDER BY id DESC
             """,
-            (user_id, day),
+            (int(user_id), day),
         )
-        row = await cur.fetchone()
-        summary = dict(row) if row else {
-            "calories": 0.0,
-            "protein": 0.0,
-            "fat": 0.0,
-            "carbs": 0.0,
-            "meals_count": 0,
-        }
-    summary["water_ml"] = await get_water_total(user_id, day)
-    return summary
+        entries = [dict(r) for r in await cur.fetchall()]
+
+    totals = {
+        "calories": round(sum(float(e.get("calories") or 0) for e in entries), 1),
+        "protein": round(sum(float(e.get("protein") or 0) for e in entries), 1),
+        "fat": round(sum(float(e.get("fat") or 0) for e in entries), 1),
+        "carbs": round(sum(float(e.get("carbs") or 0) for e in entries), 1),
+    }
+    water_ml = await get_water_total(user_id, day)
+    is_pro = bool(user.get("is_pro")) or _is_future_iso(user.get("pro_until"))
+
+    return {
+        "date": day,
+        "daily_goal": int(user.get("daily_calories") or 2000),
+        "water_goal": int(user.get("water_goal") or 2000),
+        "water_ml": water_ml,
+        "totals": totals,
+        "entries": entries,
+        "is_pro": is_pro,
+        "pro_until": user.get("pro_until"),
+    }
+
+
+async def add_quick_food(user_id: int, text: str) -> dict | None:
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return None
+    title, grams, kcal, protein, fat, carbs = _estimate_macros_from_text(cleaned)
+    ok, _ = await add_food_entry(
+        user_id,
+        {
+            "title": title,
+            "grams": grams,
+            "calories": kcal,
+            "protein": protein,
+            "fat": fat,
+            "carbs": carbs,
+        },
+    )
+    if not ok:
+        return None
+    return {
+        "name": title,
+        "grams": grams,
+        "calories": kcal,
+        "protein": protein,
+        "fat": fat,
+        "carbs": carbs,
+    }
+
+
+async def get_today_summary(user_id: int, target_date: str | None = None) -> dict:
+    state = await get_day_state(user_id, target_date)
+    totals = state["totals"]
+    return {
+        "calories": totals["calories"],
+        "protein": totals["protein"],
+        "fat": totals["fat"],
+        "carbs": totals["carbs"],
+        "meals_count": len(state["entries"]),
+        "water_ml": state["water_ml"],
+    }
+
+
+async def get_user_profile(user_id: int) -> dict:
+    return await ensure_user(user_id)

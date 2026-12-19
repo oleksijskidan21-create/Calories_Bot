@@ -11,7 +11,7 @@ from aiogram.types import (
     WebAppInfo,
 )
 
-from database import ensure_user, get_today_summary, get_user_profile, add_quick_food
+from database import add_food_entry, get_day_state, set_pro
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
@@ -39,11 +39,8 @@ def main_kb() -> ReplyKeyboardMarkup:
 
 @dp.message(Command("start"))
 async def cmd_start(message: types.Message) -> None:
-    await ensure_user(
-        message.from_user.id,
-        message.from_user.username or "",
-        message.from_user.full_name or "",
-    )
+    user_id = message.from_user.id if message.from_user else 0
+    await get_day_state(user_id)
     url = get_webapp_url()
     extra = (
         "Відкрий Mini App кнопкою нижче або напиши страву текстом."
@@ -59,16 +56,17 @@ async def cmd_start(message: types.Message) -> None:
 @dp.message(F.text == "📊 Сьогодні")
 @dp.message(Command("today"))
 async def cmd_today(message: types.Message) -> None:
-    summary = await get_today_summary(message.from_user.id)
-    profile = await get_user_profile(message.from_user.id)
-    goal = profile.get("daily_calories", 2000) if profile else 2000
-    water = summary.get("water_ml", 0)
+    user_id = message.from_user.id if message.from_user else 0
+    state = await get_day_state(user_id)
+    totals = state.get("totals", {})
+    goal = state.get("daily_goal", 2000)
+    water = state.get("water_ml", 0)
     await message.answer(
         f"📊 <b>Сьогодні:</b>\n"
-        f"🔥 Калорії: <b>{summary.get('calories', 0):.0f} / {goal}</b> ккал\n"
-        f"🥩 Білки: <b>{summary.get('protein', 0):.1f}</b> г\n"
-        f"🥑 Жири: <b>{summary.get('fat', 0):.1f}</b> г\n"
-        f"🍞 Вуглеводи: <b>{summary.get('carbs', 0):.1f}</b> г\n"
+        f"🔥 Калорії: <b>{totals.get('calories', 0):.0f} / {goal}</b> ккал\n"
+        f"🥩 Білки: <b>{totals.get('protein', 0):.1f}</b> г\n"
+        f"🥑 Жири: <b>{totals.get('fat', 0):.1f}</b> г\n"
+        f"🍞 Вуглеводи: <b>{totals.get('carbs', 0):.1f}</b> г\n"
         f"💧 Вода: <b>{water}</b> мл",
         reply_markup=main_kb(),
     )
@@ -79,8 +77,8 @@ async def cmd_today(message: types.Message) -> None:
 async def cmd_pro(message: types.Message) -> None:
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="⭐ Підписка на місяць", callback_data="buy_pro_month")],
-            [InlineKeyboardButton(text="💎 Підписка на рік", callback_data="buy_pro_year")],
+            [InlineKeyboardButton(text="⭐ Підписка на місяць (500 ⭐)", callback_data="buy_pro_month")],
+            [InlineKeyboardButton(text="💎 Підписка на рік (1800 ⭐)", callback_data="buy_pro_year")],
         ]
     )
     await message.answer(
@@ -92,20 +90,50 @@ async def cmd_pro(message: types.Message) -> None:
     )
 
 
+@dp.callback_query(F.data.in_({"buy_pro_month", "buy_pro_year"}))
+async def cb_buy_pro(callback: types.CallbackQuery) -> None:
+    user_id = callback.from_user.id if callback.from_user else 0
+    is_year = callback.data == "buy_pro_year"
+    amount = 1800 if is_year else 500
+    days = 365 if is_year else 30
+    title = "CaloLaba PRO (1 рік)" if is_year else "CaloLaba PRO (1 місяць)"
+    payload = f"pro_{days}_{user_id}"
+    link = await bot.create_invoice_link(
+        title=title,
+        description="Безліміт записів та мікроелементи",
+        payload=payload,
+        currency="XTR",
+        prices=[{"label": title, "amount": amount}],
+    )
+    kb = InlineKeyboardMarkup(
+        inline_keyboard=[[InlineKeyboardButton(text="💳 Оплатити в Stars", url=link)]]
+    )
+    await callback.message.answer(f"Оберіть оплату для <b>{title}</b>:", reply_markup=kb)
+    await callback.answer()
+
+
+@dp.pre_checkout_query()
+async def on_pre_checkout(pre_checkout_query: types.PreCheckoutQuery) -> None:
+    await pre_checkout_query.answer(ok=True)
+
+
+@dp.message(F.successful_payment)
+async def on_successful_payment(message: types.Message) -> None:
+    payload = (message.successful_payment.invoice_payload or "").strip()
+    user_id = message.from_user.id if message.from_user else 0
+    days = 365 if "_365_" in payload or payload.endswith("_year") else 30
+    await set_pro(user_id, days=days)
+    await message.answer(f"✅ Підписку <b>CaloLaba PRO</b> активовано на {days} днів!", reply_markup=main_kb())
+
+
 @dp.message(F.text)
 async def quick_food_text(message: types.Message) -> None:
     text = (message.text or "").strip()
     if not text or text.startswith("/"):
         return
-    res = await add_quick_food(message.from_user.id, text)
-    if res:
-        await message.answer(
-            f"✅ Додано: <b>{res['name']}</b>\n"
-            f"🔥 {res['calories']:.0f} ккал | Б: {res['protein']:.1f} г | Ж: {res['fat']:.1f} г | В: {res['carbs']:.1f} г",
-            reply_markup=main_kb(),
-        )
+    user_id = message.from_user.id if message.from_user else 0
+    ok, msg = await add_food_entry(user_id, text)
+    if ok:
+        await message.answer(f"✅ Додано: <b>{text}</b>", reply_markup=main_kb())
     else:
-        await message.answer(
-            "Не вдалося розпізнати страву. Спробуй написати, наприклад: <i>вівсянка 200г з бананом</i>.",
-            reply_markup=main_kb(),
-        )
+        await message.answer(f"⚠️ {msg}", reply_markup=main_kb())

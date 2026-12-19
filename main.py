@@ -48,7 +48,7 @@ class FoodCreate(BaseModel):
     user_id: int
     title: str
     grams: float = 100
-    calories: float
+    calories: float = 0
     protein: float = 0
     fat: float = 0
     carbs: float = 0
@@ -70,7 +70,7 @@ class GoalReq(BaseModel):
 
 class AdminProCodeReq(BaseModel):
     user_id: int
-    code: str
+    code: str = ""
     days: int = 365
 
 
