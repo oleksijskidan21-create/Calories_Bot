@@ -1,124 +1,144 @@
-import asyncio
 import os
 from contextlib import asynccontextmanager
+from datetime import date
 from typing import Optional
 
 import uvicorn
-from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI
 from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-load_dotenv()
-
-from ai_nutrition import analyze_food_photo_ai, analyze_food_text_ai
-from bot import bot, dp
 from database import (
-    add_food_entry,
-    add_water,
-    delete_food_entry,
-    get_day_state,
     init_db,
-    search_foods,
-    set_daily_goal,
+    get_day_summary,
+    add_food_entry,
+    bulk_delete_entries,
+    bulk_move_entries,
+    bulk_copy_entries,
+    bulk_save_to_my_dishes,
+    add_activity,
+    add_water,
+    set_user_pro,
 )
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
-    polling_task = asyncio.create_task(dp.start_polling(bot))
     yield
-    polling_task.cancel()
-    await bot.session.close()
 
 
-app = FastAPI(title="CaloLaba", lifespan=lifespan)
+app = FastAPI(title="CaloLaba Mini App", lifespan=lifespan)
+os.makedirs("static", exist_ok=True)
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
 
-class AiEstimateRequest(BaseModel):
-    text: str
-
-
-class GoalRequest(BaseModel):
-    user_id: int
-    daily_goal: int
-
-
-class WaterRequest(BaseModel):
-    user_id: int
-    ml: int = 250
+class FoodEntryReq(BaseModel):
+    user_id: int = 1001
     log_date: Optional[str] = None
-
-
-class FoodCreateRequest(BaseModel):
-    user_id: int
-    title: str
     meal_type: str = "breakfast"
+    name: str
+    portion_label: str = "100 г"
     grams: float = 100
-    calories: float = 0
+    kcal: float = 0
     protein: float = 0
-    fat: float = 0
     carbs: float = 0
+    fat: float = 0
+    fiber: float = 0
+    sugar: float = 0
+    salt: float = 0
+    source: str = "manual"
+
+
+class BulkActionReq(BaseModel):
+    user_id: int = 1001
+    entry_ids: list[int]
+    target_meal_type: str = "breakfast"
+    target_date: Optional[str] = None
+
+
+class ActivityReq(BaseModel):
+    user_id: int = 1001
     log_date: Optional[str] = None
+    title: str
+    minutes: int = 30
+    kcal_burned: float = 0
+
+
+class WaterReq(BaseModel):
+    user_id: int = 1001
+    log_date: Optional[str] = None
+    delta_ml: int = 250
 
 
 @app.get("/")
 async def index():
-    for path in ("static/index.html", "index.html"):
-        if os.path.exists(path):
-            return FileResponse(path)
+    if os.path.exists("static/index.html"):
+        return FileResponse("static/index.html")
+    if os.path.exists("index.html"):
+        return FileResponse("index.html")
     return HTMLResponse("<h1>index.html not found</h1>")
 
 
-@app.get("/api/state")
-async def api_state(user_id: int = 1001, date: Optional[str] = None):
-    return await get_day_state(user_id, date)
-
-
-@app.get("/api/search")
-async def api_search(q: str = ""):
-    return {"items": search_foods(q)}
-
-
-@app.post("/api/ai/estimate")
-async def api_ai_estimate(req: AiEstimateRequest):
-    return await analyze_food_text_ai(req.text)
-
-
-@app.post("/api/ai/photo")
-async def api_ai_photo(user_id: int = Form(...), caption: str = Form(""), file: UploadFile = File(...)):
-    st = await get_day_state(user_id)
-    if not st["is_pro"]:
-        return {"ok": False, "error": "pro_required"}
-    content = await file.read()
-    data = await analyze_food_photo_ai(content, caption)
-    await add_food_entry(user_id, data)
-    return {"ok": True, "item": data}
+@app.get("/api/day")
+async def api_get_day(user_id: int = 1001, log_date: Optional[str] = None):
+    d = log_date or date.today().isoformat()
+    return await get_day_summary(user_id, d)
 
 
 @app.post("/api/food")
-async def api_add_food(req: FoodCreateRequest):
-    ok, payload = await add_food_entry(req.user_id, req.model_dump())
-    return {"ok": ok, "item": payload}
+async def api_add_food(req: FoodEntryReq):
+    d = req.log_date or date.today().isoformat()
+    data = req.model_dump()
+    data["log_date"] = d
+    entry_id = await add_food_entry(req.user_id, data)
+    return {"status": "ok", "id": entry_id}
 
 
-@app.delete("/api/food/{entry_id}")
-async def api_delete_food(entry_id: int, user_id: int = 1001):
-    deleted = await delete_food_entry(user_id, entry_id)
-    return {"ok": deleted}
+@app.post("/api/food/bulk/delete")
+async def api_bulk_delete(req: BulkActionReq):
+    count = await bulk_delete_entries(req.user_id, req.entry_ids)
+    return {"status": "ok", "deleted": count}
+
+
+@app.post("/api/food/bulk/move")
+async def api_bulk_move(req: BulkActionReq):
+    count = await bulk_move_entries(req.user_id, req.entry_ids, req.target_meal_type, req.target_date)
+    return {"status": "ok", "moved": count}
+
+
+@app.post("/api/food/bulk/copy")
+async def api_bulk_copy(req: BulkActionReq):
+    d = req.target_date or date.today().isoformat()
+    count = await bulk_copy_entries(req.user_id, req.entry_ids, req.target_meal_type, d)
+    return {"status": "ok", "copied": count}
+
+
+@app.post("/api/food/bulk/save-dishes")
+async def api_bulk_save_dishes(req: BulkActionReq):
+    count = await bulk_save_to_my_dishes(req.user_id, req.entry_ids)
+    return {"status": "ok", "saved": count}
+
+
+@app.post("/api/activity")
+async def api_add_activity(req: ActivityReq):
+    d = req.log_date or date.today().isoformat()
+    aid = await add_activity(req.user_id, d, req.title, req.minutes, req.kcal_burned)
+    return {"status": "ok", "id": aid}
 
 
 @app.post("/api/water")
-async def api_add_water(req: WaterRequest):
-    total = await add_water(req.user_id, req.ml, req.log_date)
-    return {"ok": True, "water_ml": total}
+async def api_add_water(req: WaterReq):
+    d = req.log_date or date.today().isoformat()
+    new_ml = await add_water(req.user_id, d, req.delta_ml)
+    return {"status": "ok", "water_ml": new_ml}
 
 
-@app.post("/api/goal")
-async def api_set_goal(req: GoalRequest):
-    goal = await set_daily_goal(req.user_id, req.daily_goal)
-    return {"ok": True, "daily_goal": goal}
+@app.post("/api/pro/toggle")
+async def api_toggle_pro(user_id: int = 1001, enable: bool = True):
+    await set_user_pro(user_id, enable)
+    return {"status": "ok", "is_pro": enable}
 
 
 if __name__ == "__main__":
