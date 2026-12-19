@@ -1,9 +1,45 @@
 import os
-from datetime import datetime, timedelta, timezone
+import re
+from datetime import date, datetime, timezone
 import aiosqlite
 
-DB_PATH = os.getenv("DB_PATH", "calories.db")
-FREE_DAILY_LIMIT = 10
+DB_PATH = os.getenv("DB_PATH", "calolaba.db").strip() or "calolaba.db"
+
+# Базовий довідник продуктів (на 100 г) для швидкого текстового розпізнавання
+FOOD_DB_100G = {
+    "вівсянк": (370, 12.5, 6.2, 65.0),
+    "овсянк": (370, 12.5, 6.2, 65.0),
+    "гречк": (110, 4.2, 1.1, 21.3),
+    "рис": (130, 2.7, 0.3, 28.0),
+    "курк": (165, 31.0, 3.6, 0.0),
+    "куряч": (165, 31.0, 3.6, 0.0),
+    "куриц": (165, 31.0, 3.6, 0.0),
+    "індичк": (150, 29.0, 3.0, 0.0),
+    "яйц": (155, 13.0, 11.0, 1.1),
+    "яєчн": (196, 13.6, 14.8, 0.8),
+    "банан": (89, 1.1, 0.3, 22.8),
+    "яблук": (52, 0.3, 0.2, 14.0),
+    "творог": (121, 17.0, 5.0, 1.8),
+    "сир кисломолоч": (121, 17.0, 5.0, 1.8),
+    "сир": (330, 24.0, 25.0, 1.3),
+    "молок": (52, 2.8, 2.5, 4.7),
+    "йогурт": (63, 4.0, 2.5, 6.0),
+    "хліб": (265, 9.0, 3.2, 49.0),
+    "картопл": (82, 2.0, 0.1, 18.0),
+    "лосос": (208, 20.0, 13.0, 0.0),
+    "тунец": (132, 29.0, 1.0, 0.0),
+    "риб": (150, 20.0, 7.0, 0.0),
+    "авокадо": (160, 2.0, 15.0, 9.0),
+    "салат": (35, 1.5, 1.0, 5.0),
+    "кава": (45, 2.0, 1.5, 5.0),
+    "латте": (55, 3.0, 2.5, 5.0),
+    "капучино": (48, 2.5, 2.0, 4.5),
+    "борщ": (58, 2.5, 2.2, 7.0),
+    "суп": (50, 2.0, 1.8, 6.5),
+    "макарон": (158, 5.8, 0.9, 30.9),
+    "паста": (158, 5.8, 0.9, 30.9),
+    "протеїн": (390, 78.0, 5.0, 8.0),
+}
 
 
 async def init_db() -> None:
@@ -14,40 +50,33 @@ async def init_db() -> None:
                 user_id INTEGER PRIMARY KEY,
                 username TEXT DEFAULT '',
                 full_name TEXT DEFAULT '',
-                daily_goal INTEGER DEFAULT 2000,
-                water_ml INTEGER DEFAULT 0,
+                daily_calories INTEGER DEFAULT 2000,
+                protein_goal REAL DEFAULT 120,
+                fat_goal REAL DEFAULT 65,
+                carbs_goal REAL DEFAULT 220,
                 is_pro INTEGER DEFAULT 0,
-                pro_until TEXT,
                 created_at TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS food_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
-                title TEXT NOT NULL,
+                food_name TEXT NOT NULL,
                 grams REAL DEFAULT 100,
                 calories REAL NOT NULL,
                 protein REAL DEFAULT 0,
                 fat REAL DEFAULT 0,
                 carbs REAL DEFAULT 0,
-                sugar REAL DEFAULT 0,
-                sodium REAL DEFAULT 0,
-                calcium REAL DEFAULT 0,
-                magnesium REAL DEFAULT 0,
-                logged_date TEXT NOT NULL,
+                log_date TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
             """
         )
-        # М'яка міграція для існуючої бази
-        cur = await db.execute("PRAGMA table_info(users)")
-        cols = {row[1] for row in await cur.fetchall()}
-        if "water_ml" not in cols:
-            await db.execute("ALTER TABLE users ADD COLUMN water_ml INTEGER DEFAULT 0")
         await db.commit()
 
 
 async def ensure_user(user_id: int, username: str = "", full_name: str = "") -> dict:
+    await init_db()
     now = datetime.now(timezone.utc).isoformat()
     async with aiosqlite.connect(DB_PATH) as db:
         db.row_factory = aiosqlite.Row
@@ -56,10 +85,10 @@ async def ensure_user(user_id: int, username: str = "", full_name: str = "") -> 
         if not row:
             await db.execute(
                 """
-                INSERT INTO users (user_id, username, full_name, daily_goal, water_ml, is_pro, created_at)
-                VALUES (?, ?, ?, 2000, 0, 0, ?)
+                INSERT INTO users (user_id, username, full_name, created_at)
+                VALUES (?, ?, ?, ?)
                 """,
-                (user_id, username, full_name or "Користувач", now),
+                (user_id, username or "", full_name or "", now),
             )
             await db.commit()
             cur = await db.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
@@ -67,177 +96,153 @@ async def ensure_user(user_id: int, username: str = "", full_name: str = "") -> 
         return dict(row)
 
 
-async def is_user_pro(user: dict) -> bool:
-    if not user.get("is_pro"):
-        return False
-    pro_until = user.get("pro_until")
-    if not pro_until:
-        return True
-    try:
-        dt = datetime.fromisoformat(pro_until)
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt > datetime.now(timezone.utc)
-    except Exception:
-        return True
+async def get_user_profile(user_id: int) -> dict:
+    return await ensure_user(user_id)
 
 
-async def set_pro(user_id: int, days: int = 30) -> dict:
+async def update_user_profile(
+    user_id: int,
+    daily_calories: int = 2000,
+    protein_goal: float = 120,
+    fat_goal: float = 65,
+    carbs_goal: float = 220,
+) -> dict:
     await ensure_user(user_id)
-    if days <= 0:
-        async with aiosqlite.connect(DB_PATH) as db:
-            await db.execute(
-                "UPDATE users SET is_pro = 0, pro_until = NULL WHERE user_id = ?",
-                (user_id,),
-            )
-            await db.commit()
-        return {"is_pro": False, "pro_until": None}
-
-    until = (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
     async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute(
-            "UPDATE users SET is_pro = 1, pro_until = ? WHERE user_id = ?",
-            (until, user_id),
-        )
-        await db.commit()
-    return {"is_pro": True, "pro_until": until}
-
-
-async def add_water(user_id: int, ml: int = 250) -> int:
-    user = await ensure_user(user_id)
-    new_val = max(0, int(user.get("water_ml") or 0) + int(ml))
-    async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute(
-            "UPDATE users SET water_ml = ? WHERE user_id = ?",
-            (new_val, user_id),
-        )
-        await db.commit()
-    return new_val
-
-
-async def set_daily_goal(user_id: int, goal: int) -> int:
-    await ensure_user(user_id)
-    safe_goal = max(800, min(10000, int(goal)))
-    async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute(
-            "UPDATE users SET daily_goal = ? WHERE user_id = ?",
-            (safe_goal, user_id),
-        )
-        await db.commit()
-    return safe_goal
-
-
-async def add_food_entry(user_id: int, payload: dict) -> tuple[bool, str]:
-    user = await ensure_user(user_id)
-    pro = await is_user_pro(user)
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    now = datetime.now(timezone.utc).isoformat()
-
-    async with aiosqlite.connect(DB_PATH) as db:
-        if not pro:
-            cur = await db.execute(
-                "SELECT COUNT(*) FROM food_logs WHERE user_id = ? AND logged_date = ?",
-                (user_id, today),
-            )
-            count = (await cur.fetchone())[0]
-            if count >= FREE_DAILY_LIMIT:
-                return False, f"Досягнуто ліміт {FREE_DAILY_LIMIT} записів на день у безкоштовному тарифі."
-
         await db.execute(
             """
-            INSERT INTO food_logs (
-                user_id, title, grams, calories, protein, fat, carbs,
-                sugar, sodium, calcium, magnesium, logged_date, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            UPDATE users
+            SET daily_calories = ?, protein_goal = ?, fat_goal = ?, carbs_goal = ?
+            WHERE user_id = ?
             """,
-            (
-                user_id,
-                payload["title"],
-                float(payload.get("grams", 100)),
-                float(payload.get("calories", 0)),
-                float(payload.get("protein", 0)),
-                float(payload.get("fat", 0)),
-                float(payload.get("carbs", 0)),
-                float(payload.get("sugar", 0)),
-                float(payload.get("sodium", 0)),
-                float(payload.get("calcium", 0)),
-                float(payload.get("magnesium", 0)),
-                today,
-                now,
-            ),
+            (int(daily_calories), float(protein_goal), float(fat_goal), float(carbs_goal), user_id),
         )
         await db.commit()
-    return True, "ok"
+    return await get_user_profile(user_id)
 
 
-async def delete_food_entry(user_id: int, entry_id: int) -> bool:
-    async with aiosqlite.connect(DB_PATH) as db:
-        cur = await db.execute(
-            "DELETE FROM food_logs WHERE id = ? AND user_id = ?",
-            (entry_id, user_id),
-        )
-        await db.commit()
-        return cur.rowcount > 0
-
-
-async def get_day_state(user_id: int) -> dict:
-    user = await ensure_user(user_id)
-    pro = await is_user_pro(user)
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-
+async def get_today_summary(user_id: int, target_date: str | None = None) -> dict:
+    await ensure_user(user_id)
+    day = target_date or date.today().isoformat()
     async with aiosqlite.connect(DB_PATH) as db:
         db.row_factory = aiosqlite.Row
         cur = await db.execute(
-            "SELECT * FROM food_logs WHERE user_id = ? AND logged_date = ? ORDER BY id DESC",
-            (user_id, today),
-        )
-        logs = [dict(r) for r in await cur.fetchall()]
-
-        # Останні 7 днів для міні-стрічки
-        week_start = (datetime.now(timezone.utc) - timedelta(days=6)).strftime("%Y-%m-%d")
-        cur_w = await db.execute(
             """
-            SELECT logged_date, COALESCE(SUM(calories), 0) as kcal
+            SELECT
+                COALESCE(SUM(calories), 0) AS calories,
+                COALESCE(SUM(protein), 0) AS protein,
+                COALESCE(SUM(fat), 0) AS fat,
+                COALESCE(SUM(carbs), 0) AS carbs,
+                COUNT(*) AS meals_count
             FROM food_logs
-            WHERE user_id = ? AND logged_date >= ?
-            GROUP BY logged_date
-            ORDER BY logged_date ASC
+            WHERE user_id = ? AND log_date = ?
             """,
-            (user_id, week_start),
+            (user_id, day),
         )
-        week_map = {r["logged_date"]: round(float(r["kcal"]), 1) for r in await cur_w.fetchall()}
+        row = await cur.fetchone()
+        return dict(row) if row else {
+            "calories": 0.0,
+            "protein": 0.0,
+            "fat": 0.0,
+            "carbs": 0.0,
+            "meals_count": 0,
+        }
 
-    week = []
-    for i in range(6, -1, -1):
-        d_str = (datetime.now(timezone.utc) - timedelta(days=i)).strftime("%Y-%m-%d")
-        week.append({"date": d_str, "calories": week_map.get(d_str, 0)})
 
-    totals = {
-        "calories": round(sum(x["calories"] for x in logs), 1),
-        "protein": round(sum(x["protein"] for x in logs), 1),
-        "fat": round(sum(x["fat"] for x in logs), 1),
-        "carbs": round(sum(x["carbs"] for x in logs), 1),
-        "sugar": round(sum(x["sugar"] for x in logs), 1),
-        "sodium": round(sum(x["sodium"] for x in logs), 1),
-        "calcium": round(sum(x["calcium"] for x in logs), 1),
-        "magnesium": round(sum(x["magnesium"] for x in logs), 1),
-    }
+def _estimate_macros_from_text(text: str) -> tuple[str, float, float, float, float, float]:
+    raw = (text or "").strip()
+    lower = raw.lower()
 
-    if not pro:
-        for k in ("sugar", "sodium", "calcium", "magnesium"):
-            totals[k] = None
+    # Визначаємо вагу в грамах (за замовчуванням 100г)
+    grams = 100.0
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:г|гр|g|мл|ml)", lower)
+    if m:
+        grams = float(m.group(1).replace(",", "."))
+    else:
+        m_num = re.search(r"(\d+(?:[.,]\d+)?)", lower)
+        if m_num:
+            val = float(m_num.group(1).replace(",", "."))
+            if 10 <= val <= 2000:
+                grams = val
+
+    # Підбір КБЖУ за словником
+    matched = None
+    for key, macros in FOOD_DB_100G.items():
+        if key in lower:
+            matched = macros
+            break
+
+    if matched:
+        kcal_100, p_100, f_100, c_100 = matched
+    else:
+        # Середня оцінка для невідомої страви
+        kcal_100, p_100, f_100, c_100 = (160.0, 8.0, 6.0, 18.0)
+
+    factor = grams / 100.0
+    return (
+        raw[:120],
+        round(grams, 1),
+        round(kcal_100 * factor, 1),
+        round(p_100 * factor, 1),
+        round(f_100 * factor, 1),
+        round(c_100 * factor, 1),
+    )
+
+
+async def add_quick_food(user_id: int, text: str) -> dict | None:
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return None
+
+    await ensure_user(user_id)
+    name, grams, kcal, protein, fat, carbs = _estimate_macros_from_text(cleaned)
+    now = datetime.now(timezone.utc).isoformat()
+    today = date.today().isoformat()
+
+    async with aiosqlite.connect(DB_PATH) as db:
+        cur = await db.execute(
+            """
+            INSERT INTO food_logs (user_id, food_name, grams, calories, protein, fat, carbs, log_date, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (user_id, name, grams, kcal, protein, fat, carbs, today, now),
+        )
+        log_id = cur.lastrowid
+        await db.commit()
 
     return {
-        "user": user,
-        "date": today,
-        "daily_goal": user["daily_goal"],
-        "water_ml": int(user.get("water_ml") or 0),
-        "water_goal_ml": 2000,
-        "is_pro": pro,
-        "pro_until": user.get("pro_until"),
-        "limit": None if pro else FREE_DAILY_LIMIT,
-        "count": len(logs),
-        "totals": totals,
-        "week": week,
-        "logs": logs,
+        "id": log_id,
+        "name": name,
+        "grams": grams,
+        "calories": kcal,
+        "protein": protein,
+        "fat": fat,
+        "carbs": carbs,
+        "log_date": today,
     }
+
+
+async def get_food_logs_by_date(user_id: int, target_date: str | None = None) -> list[dict]:
+    await ensure_user(user_id)
+    day = target_date or date.today().isoformat()
+    async with aiosqlite.connect(DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+        cur = await db.execute(
+            """
+            SELECT * FROM food_logs
+            WHERE user_id = ? AND log_date = ?
+            ORDER BY id DESC
+            """,
+            (user_id, day),
+        )
+        return [dict(r) for r in await cur.fetchall()]
+
+
+async def delete_food_log(user_id: int, log_id: int) -> None:
+    await init_db()
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute(
+            "DELETE FROM food_logs WHERE id = ? AND user_id = ?",
+            (log_id, user_id),
+        )
+        await db.commit()
