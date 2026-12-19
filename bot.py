@@ -33,8 +33,11 @@ def main_kb() -> ReplyKeyboardMarkup:
 async def cmd_start(message: types.Message) -> None:
     uid = message.from_user.id if message.from_user else 0
     await get_day_state(uid)
-    await message.answer("🥗 <b>CaloLaba</b>
-Напиши страву текстом або надішли фото страви (у PRO).", reply_markup=main_kb())
+    await message.answer(
+        """🥗 <b>CaloLaba</b>
+Напиши страву текстом або надішли фото страви (у PRO).""",
+        reply_markup=main_kb(),
+    )
 
 
 @dp.message(F.text == "📊 Сьогодні")
@@ -44,11 +47,10 @@ async def cmd_today(message: types.Message) -> None:
     st = await get_day_state(uid)
     t = st["totals"]
     await message.answer(
-        f"📊 <b>Сьогодні:</b>
+        f"""📊 <b>Сьогодні:</b>
 🔥 {t['calories']:.0f} / {st['daily_goal']} ккал
-"
-        f"🥩 Б: {t['protein']:.1f}г · 🥑 Ж: {t['fat']:.1f}г · 🍞 В: {t['carbs']:.1f}г
-💧 Вода: {st['water_ml']} мл",
+🥩 Б: {t['protein']:.1f}г · 🥑 Ж: {t['fat']:.1f}г · 🍞 В: {t['carbs']:.1f}г
+💧 Вода: {st['water_ml']} мл""",
         reply_markup=main_kb(),
     )
 
@@ -109,11 +111,9 @@ async def on_photo(message: types.Message) -> None:
     data = await analyze_food_photo_ai(buf.read(), message.caption or "")
     await add_food_entry(uid, data)
     await message.answer(
-        f"📸 Додано: <b>{data.get('title', 'Страва')}</b> ({data.get('grams', 100)}г)
-"
-        f"🔥 {data.get('calories', 0)} ккал · Б {data.get('protein', 0)} · Ж {data.get('fat', 0)} · В {data.get('carbs', 0)}
-"
-        f"💡 {data.get('advice', '')}",
+        f"""📸 Додано: <b>{data.get('title', 'Страва')}</b> ({data.get('grams', 100)}г)
+🔥 {data.get('calories', 0)} ккал · Б {data.get('protein', 0)} · Ж {data.get('fat', 0)} · В {data.get('carbs', 0)}
+💡 {data.get('advice', '')}""",
         reply_markup=main_kb(),
     )
 
@@ -127,10 +127,8 @@ async def on_text(message: types.Message) -> None:
     data = await analyze_food_text_ai(text)
     await add_food_entry(uid, data)
     await message.answer(
-        f"✅ Додано: <b>{data.get('title', text)}</b> ({data.get('grams', 100)}г)
-"
-        f"🔥 {data.get('calories', 0)} ккал · Б {data.get('protein', 0)} · Ж {data.get('fat', 0)} · В {data.get('carbs', 0)}
-"
-        f"💡 {data.get('advice', '')}",
+        f"""✅ Додано: <b>{data.get('title', text)}</b> ({data.get('grams', 100)}г)
+🔥 {data.get('calories', 0)} ккал · Б {data.get('protein', 0)} · Ж {data.get('fat', 0)} · В {data.get('carbs', 0)}
+💡 {data.get('advice', '')}""",
         reply_markup=main_kb(),
     )
