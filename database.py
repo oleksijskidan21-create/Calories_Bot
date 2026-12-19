@@ -5,40 +5,55 @@ import aiosqlite
 
 DB_PATH = os.getenv("DB_PATH", "calolaba.db").strip() or "calolaba.db"
 
-FOOD_DB_100G = {
-    "вівсянк": (370, 12.5, 6.2, 65.0),
-    "овсянк": (370, 12.5, 6.2, 65.0),
-    "гречк": (110, 4.2, 1.1, 21.3),
-    "рис": (130, 2.7, 0.3, 28.0),
-    "курк": (165, 31.0, 3.6, 0.0),
-    "куряч": (165, 31.0, 3.6, 0.0),
-    "куриц": (165, 31.0, 3.6, 0.0),
-    "індичк": (150, 29.0, 3.0, 0.0),
-    "яйц": (155, 13.0, 11.0, 1.1),
-    "яєчн": (196, 13.6, 14.8, 0.8),
-    "банан": (89, 1.1, 0.3, 22.8),
-    "яблук": (52, 0.3, 0.2, 14.0),
-    "творог": (121, 17.0, 5.0, 1.8),
-    "сир кисломолоч": (121, 17.0, 5.0, 1.8),
-    "сир": (330, 24.0, 25.0, 1.3),
-    "молок": (52, 2.8, 2.5, 4.7),
-    "йогурт": (63, 4.0, 2.5, 6.0),
-    "хліб": (265, 9.0, 3.2, 49.0),
-    "картопл": (82, 2.0, 0.1, 18.0),
-    "лосос": (208, 20.0, 13.0, 0.0),
-    "тунец": (132, 29.0, 1.0, 0.0),
-    "риб": (150, 20.0, 7.0, 0.0),
-    "авокадо": (160, 2.0, 15.0, 9.0),
-    "салат": (35, 1.5, 1.0, 5.0),
-    "кава": (45, 2.0, 1.5, 5.0),
-    "латте": (55, 3.0, 2.5, 5.0),
-    "капучино": (48, 2.5, 2.0, 4.5),
-    "борщ": (58, 2.5, 2.2, 7.0),
-    "суп": (50, 2.0, 1.8, 6.5),
-    "макарон": (158, 5.8, 0.9, 30.9),
-    "паста": (158, 5.8, 0.9, 30.9),
-    "протеїн": (390, 78.0, 5.0, 8.0),
+# Постійні ID власників/розробників (завжди мають PRO назавжди)
+ADMIN_IDS = {
+    int(x.strip()) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()
 }
+DEV_IDS = {
+    int(x.strip()) for x in os.getenv("DEV_IDS", "").split(",") if x.strip().isdigit()
+}
+OWNER_IDS = ADMIN_IDS | DEV_IDS
+
+# Розширений довідник популярних страв (на 100 г) для автопідбору по перших літерах
+FOOD_CATALOG = [
+    {"title": "Куряче філе варене", "calories": 165, "protein": 31.0, "fat": 3.6, "carbs": 0.0, "sugar": 0.0, "sodium": 74, "calcium": 15, "magnesium": 29},
+    {"title": "Куряче філе смажене", "calories": 195, "protein": 29.0, "fat": 7.5, "carbs": 0.0, "sugar": 0.0, "sodium": 80, "calcium": 15, "magnesium": 28},
+    {"title": "Курячі котлети", "calories": 210, "protein": 19.5, "fat": 12.0, "carbs": 6.5, "sugar": 1.0, "sodium": 380, "calcium": 25, "magnesium": 22},
+    {"title": "Курячий бульйон", "calories": 35, "protein": 4.0, "fat": 1.5, "carbs": 1.0, "sugar": 0.3, "sodium": 320, "calcium": 10, "magnesium": 6},
+    {"title": "Свинина тушкована", "calories": 260, "protein": 18.0, "fat": 20.5, "carbs": 1.0, "sugar": 0.5, "sodium": 390, "calcium": 18, "magnesium": 20},
+    {"title": "Свинина запечена", "calories": 245, "protein": 22.0, "fat": 17.0, "carbs": 0.0, "sugar": 0.0, "sodium": 310, "calcium": 16, "magnesium": 22},
+    {"title": "Плов зі свининою", "calories": 220, "protein": 9.5, "fat": 10.5, "carbs": 22.0, "sugar": 1.5, "sodium": 410, "calcium": 20, "magnesium": 25},
+    {"title": "Плов з куркою", "calories": 185, "protein": 11.0, "fat": 6.5, "carbs": 21.0, "sugar": 1.2, "sodium": 380, "calcium": 18, "magnesium": 24},
+    {"title": "Яловичина тушкована", "calories": 215, "protein": 23.0, "fat": 13.0, "carbs": 0.5, "sugar": 0.2, "sodium": 340, "calcium": 14, "magnesium": 23},
+    {"title": "Гречка варена", "calories": 110, "protein": 4.2, "fat": 1.1, "carbs": 21.3, "sugar": 0.9, "sodium": 5, "calcium": 18, "magnesium": 85},
+    {"title": "Рис варений", "calories": 130, "protein": 2.7, "fat": 0.3, "carbs": 28.0, "sugar": 0.1, "sodium": 2, "calcium": 10, "magnesium": 12},
+    {"title": "Вівсянка на воді", "calories": 88, "protein": 3.0, "fat": 1.7, "carbs": 15.0, "sugar": 0.5, "sodium": 4, "calcium": 16, "magnesium": 38},
+    {"title": "Вівсянка на молоці", "calories": 120, "protein": 4.5, "fat": 4.0, "carbs": 16.5, "sugar": 4.5, "sodium": 42, "calcium": 95, "magnesium": 40},
+    {"title": "Вівсянка суха", "calories": 370, "protein": 12.5, "fat": 6.2, "carbs": 65.0, "sugar": 1.2, "sodium": 10, "calcium": 54, "magnesium": 138},
+    {"title": "Макарони варені", "calories": 158, "protein": 5.8, "fat": 0.9, "carbs": 30.9, "sugar": 0.6, "sodium": 3, "calcium": 7, "magnesium": 18},
+    {"title": "Картопля варена", "calories": 82, "protein": 2.0, "fat": 0.1, "carbs": 18.0, "sugar": 0.9, "sodium": 5, "calcium": 10, "magnesium": 22},
+    {"title": "Картопля пюре", "calories": 106, "protein": 2.1, "fat": 3.5, "carbs": 16.5, "sugar": 1.4, "sodium": 290, "calcium": 24, "magnesium": 20},
+    {"title": "Борщ український", "calories": 58, "protein": 2.5, "fat": 2.2, "carbs": 7.0, "sugar": 2.8, "sodium": 340, "calcium": 22, "magnesium": 18},
+    {"title": "Суп курячий з локшиною", "calories": 50, "protein": 3.5, "fat": 1.5, "carbs": 5.5, "sugar": 0.8, "sodium": 360, "calcium": 12, "magnesium": 9},
+    {"title": "Яйце варене", "calories": 155, "protein": 13.0, "fat": 11.0, "carbs": 1.1, "sugar": 1.1, "sodium": 124, "calcium": 50, "magnesium": 10},
+    {"title": "Яєчня", "calories": 196, "protein": 13.6, "fat": 14.8, "carbs": 0.8, "sugar": 0.4, "sodium": 210, "calcium": 56, "magnesium": 12},
+    {"title": "Омлет з молоком", "calories": 154, "protein": 10.6, "fat": 11.5, "carbs": 1.9, "sugar": 1.4, "sodium": 220, "calcium": 85, "magnesium": 11},
+    {"title": "Сир кисломолочний 5%", "calories": 121, "protein": 17.0, "fat": 5.0, "carbs": 1.8, "sugar": 1.8, "sodium": 42, "calcium": 164, "magnesium": 23},
+    {"title": "Сир твердий", "calories": 350, "protein": 24.0, "fat": 27.0, "carbs": 1.3, "sugar": 0.5, "sodium": 650, "calcium": 720, "magnesium": 28},
+    {"title": "Йогурт натуральний", "calories": 63, "protein": 4.0, "fat": 2.5, "carbs": 6.0, "sugar": 5.0, "sodium": 46, "calcium": 121, "magnesium": 12},
+    {"title": "Молоко 2.5%", "calories": 52, "protein": 2.8, "fat": 2.5, "carbs": 4.7, "sugar": 4.7, "sodium": 44, "calcium": 120, "magnesium": 11},
+    {"title": "Банан", "calories": 89, "protein": 1.1, "fat": 0.3, "carbs": 22.8, "sugar": 12.2, "sodium": 1, "calcium": 5, "magnesium": 27},
+    {"title": "Яблуко", "calories": 52, "protein": 0.3, "fat": 0.2, "carbs": 14.0, "sugar": 10.4, "sodium": 1, "calcium": 6, "magnesium": 5},
+    {"title": "Авокадо", "calories": 160, "protein": 2.0, "fat": 15.0, "carbs": 9.0, "sugar": 0.7, "sodium": 7, "calcium": 12, "magnesium": 29},
+    {"title": "Лосось запечений", "calories": 208, "protein": 20.0, "fat": 13.0, "carbs": 0.0, "sugar": 0.0, "sodium": 59, "calcium": 12, "magnesium": 29},
+    {"title": "Тунець у власному соку", "calories": 116, "protein": 26.0, "fat": 1.0, "carbs": 0.0, "sugar": 0.0, "sodium": 330, "calcium": 10, "magnesium": 32},
+    {"title": "Хліб цільнозерновий", "calories": 247, "protein": 13.0, "fat": 3.4, "carbs": 41.0, "sugar": 5.5, "sodium": 400, "calcium": 107, "magnesium": 75},
+    {"title": "Хліб білий", "calories": 265, "protein": 9.0, "fat": 3.2, "carbs": 49.0, "sugar": 5.0, "sodium": 490, "calcium": 150, "magnesium": 25},
+    {"title": "Салат зі свіжих овочів", "calories": 45, "protein": 1.2, "fat": 2.5, "carbs": 4.8, "sugar": 2.5, "sodium": 140, "calcium": 22, "magnesium": 15},
+    {"title": "Кава латте", "calories": 55, "protein": 3.0, "fat": 2.5, "carbs": 5.0, "sugar": 4.8, "sodium": 45, "calcium": 110, "magnesium": 12},
+    {"title": "Кава капучино", "calories": 48, "protein": 2.5, "fat": 2.0, "carbs": 4.5, "sugar": 4.2, "sodium": 38, "calcium": 92, "magnesium": 10},
+    {"title": "Протеїновий коктейль", "calories": 115, "protein": 22.0, "fat": 1.5, "carbs": 3.0, "sugar": 1.5, "sodium": 80, "calcium": 130, "magnesium": 25},
+]
 
 
 async def init_db() -> None:
@@ -63,6 +78,7 @@ async def init_db() -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
                 food_name TEXT NOT NULL,
+                meal_type TEXT DEFAULT 'breakfast',
                 grams REAL DEFAULT 100,
                 calories REAL NOT NULL,
                 protein REAL DEFAULT 0,
@@ -83,24 +99,13 @@ async def init_db() -> None:
                 log_date TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
-
-            CREATE TABLE IF NOT EXISTS weight_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                weight_kg REAL NOT NULL,
-                log_date TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS sleep_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                hours REAL NOT NULL,
-                log_date TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            );
             """
         )
+        # Безпечна міграція для старих баз (додаємо meal_type якщо його ще немає)
+        cur = await db.execute("PRAGMA table_info(food_logs)")
+        cols = {row[1] for row in await cur.fetchall()}
+        if "meal_type" not in cols:
+            await db.execute("ALTER TABLE food_logs ADD COLUMN meal_type TEXT DEFAULT 'breakfast'")
         await db.commit()
 
 
@@ -113,29 +118,32 @@ def _is_future_iso(iso_str: str | None) -> bool:
         return False
 
 
+def is_owner(user_id: int) -> bool:
+    return int(user_id) in OWNER_IDS
+
+
 async def ensure_user(user_id: int, username: str = "", full_name: str = "") -> dict:
     await init_db()
     now = datetime.now(timezone.utc).isoformat()
+    uid = int(user_id)
     async with aiosqlite.connect(DB_PATH) as db:
         db.row_factory = aiosqlite.Row
-        cur = await db.execute("SELECT * FROM users WHERE user_id = ?", (int(user_id),))
+        cur = await db.execute("SELECT * FROM users WHERE user_id = ?", (uid,))
         row = await cur.fetchone()
         if not row:
+            owner_flag = 1 if is_owner(uid) else 0
+            pro_until = "2099-12-31T23:59:59+00:00" if owner_flag else None
             await db.execute(
                 """
-                INSERT INTO users (user_id, username, full_name, created_at)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO users (user_id, username, full_name, is_pro, pro_until, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                (int(user_id), username or "", full_name or "", now),
+                (uid, username or "", full_name or "", owner_flag, pro_until, now),
             )
             await db.commit()
-            cur = await db.execute("SELECT * FROM users WHERE user_id = ?", (int(user_id),))
+            cur = await db.execute("SELECT * FROM users WHERE user_id = ?", (uid,))
             row = await cur.fetchone()
         return dict(row)
-
-
-async def get_user_profile(user_id: int) -> dict:
-    return await ensure_user(user_id)
 
 
 async def set_daily_goal(user_id: int, daily_goal: int) -> int:
@@ -152,18 +160,35 @@ async def set_daily_goal(user_id: int, daily_goal: int) -> int:
 
 async def set_pro(user_id: int, days: int = 365) -> dict:
     await ensure_user(user_id)
-    pro_until = (datetime.now(timezone.utc) + timedelta(days=int(days))).isoformat() if int(days) > 0 else None
-    is_pro = 1 if int(days) > 0 else 0
+    d = int(days)
+    if d >= 36500:
+        pro_until = "2099-12-31T23:59:59+00:00"
+        is_pro = 1
+    elif d > 0:
+        pro_until = (datetime.now(timezone.utc) + timedelta(days=d)).isoformat()
+        is_pro = 1
+    else:
+        pro_until = None
+        is_pro = 0
     async with aiosqlite.connect(DB_PATH) as db:
         await db.execute(
             "UPDATE users SET is_pro = ?, pro_until = ? WHERE user_id = ?",
             (is_pro, pro_until, int(user_id)),
         )
         await db.commit()
-    return {"is_pro": bool(is_pro), "pro_until": pro_until, "days": int(days)}
+    return {"is_pro": bool(is_pro), "pro_until": pro_until, "days": d}
 
 
-def _estimate_macros_from_text(text: str) -> tuple[str, float, float, float, float, float]:
+def search_foods(query: str, limit: int = 8) -> list[dict]:
+    q = (query or "").strip().lower()
+    if not q:
+        return FOOD_CATALOG[:limit]
+    starts = [item for item in FOOD_CATALOG if item["title"].lower().startswith(q)]
+    contains = [item for item in FOOD_CATALOG if q in item["title"].lower() and item not in starts]
+    return (starts + contains)[:limit]
+
+
+def _estimate_macros_from_text(text: str) -> dict:
     raw = (text or "").strip()
     lower = raw.lower()
 
@@ -178,26 +203,24 @@ def _estimate_macros_from_text(text: str) -> tuple[str, float, float, float, flo
             if 10 <= val <= 2000:
                 grams = val
 
-    matched = None
-    for key, macros in FOOD_DB_100G.items():
-        if key in lower:
-            matched = macros
-            break
-
-    if matched:
-        kcal_100, p_100, f_100, c_100 = matched
-    else:
-        kcal_100, p_100, f_100, c_100 = (160.0, 8.0, 6.0, 18.0)
-
+    matches = search_foods(re.sub(r"\d+(?:[.,]\d+)?\s*(?:г|гр|g|мл|ml)?", "", lower).strip(), limit=1)
+    base = matches[0] if matches else {
+        "title": raw[:120], "calories": 160, "protein": 8.0, "fat": 6.0, "carbs": 18.0,
+        "sugar": 2.0, "sodium": 150, "calcium": 20, "magnesium": 15,
+    }
     factor = grams / 100.0
-    return (
-        raw[:120],
-        round(grams, 1),
-        round(kcal_100 * factor, 1),
-        round(p_100 * factor, 1),
-        round(f_100 * factor, 1),
-        round(c_100 * factor, 1),
-    )
+    return {
+        "title": raw[:120],
+        "grams": round(grams, 1),
+        "calories": round(base["calories"] * factor, 1),
+        "protein": round(base["protein"] * factor, 1),
+        "fat": round(base["fat"] * factor, 1),
+        "carbs": round(base["carbs"] * factor, 1),
+        "sugar": round(base.get("sugar", 0) * factor, 1),
+        "sodium": round(base.get("sodium", 0) * factor, 1),
+        "calcium": round(base.get("calcium", 0) * factor, 1),
+        "magnesium": round(base.get("magnesium", 0) * factor, 1),
+    }
 
 
 async def add_food_entry(user_id: int, entry: dict | str, grams: float = 100.0) -> tuple[bool, str]:
@@ -209,42 +232,41 @@ async def add_food_entry(user_id: int, entry: dict | str, grams: float = 100.0) 
         cleaned = entry.strip()
         if not cleaned:
             return False, "Порожній опис страви"
-        title, est_grams, kcal, protein, fat, carbs = _estimate_macros_from_text(cleaned)
-        payload = {
-            "title": title,
-            "grams": est_grams,
-            "calories": kcal,
-            "protein": protein,
-            "fat": fat,
-            "carbs": carbs,
-        }
+        payload = _estimate_macros_from_text(cleaned)
+        meal_type = "breakfast"
+        target_date = today
     else:
         payload = dict(entry or {})
         title = (payload.get("title") or payload.get("food_name") or "").strip() or "Страва"
         grams_val = float(payload.get("grams") or grams or 100.0)
+        meal_type = (payload.get("meal_type") or "breakfast").strip().lower()
+        if meal_type not in ("breakfast", "lunch", "dinner"):
+            meal_type = "breakfast"
+        target_date = (payload.get("log_date") or today).strip() or today
+
         kcal_raw = payload.get("calories")
         if kcal_raw is None or float(kcal_raw) <= 0:
-            _, est_grams, est_kcal, est_p, est_f, est_c = _estimate_macros_from_text(f"{title} {grams_val}г")
-            payload["grams"] = grams_val or est_grams
-            payload["calories"] = est_kcal
-            payload.setdefault("protein", est_p)
-            payload.setdefault("fat", est_f)
-            payload.setdefault("carbs", est_c)
+            est = _estimate_macros_from_text(f"{title} {grams_val}г")
+            est["title"] = title
+            est["grams"] = grams_val
+            payload = est
         else:
+            payload["title"] = title
             payload["grams"] = grams_val
 
     async with aiosqlite.connect(DB_PATH) as db:
         await db.execute(
             """
             INSERT INTO food_logs (
-                user_id, food_name, grams, calories, protein, fat, carbs,
+                user_id, food_name, meal_type, grams, calories, protein, fat, carbs,
                 sugar, sodium, calcium, magnesium, log_date, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 int(user_id),
-                title[:120],
+                str(payload.get("title") or "Страва")[:120],
+                meal_type,
                 float(payload.get("grams") or 100.0),
                 float(payload.get("calories") or 0.0),
                 float(payload.get("protein") or 0.0),
@@ -254,7 +276,7 @@ async def add_food_entry(user_id: int, entry: dict | str, grams: float = 100.0) 
                 float(payload.get("sodium") or 0.0),
                 float(payload.get("calcium") or 0.0),
                 float(payload.get("magnesium") or 0.0),
-                today,
+                target_date,
                 now,
             ),
         )
@@ -311,6 +333,7 @@ async def get_day_state(user_id: int, target_date: str | None = None) -> dict:
             SELECT
                 id,
                 food_name AS title,
+                COALESCE(meal_type, 'breakfast') AS meal_type,
                 grams,
                 calories,
                 protein,
@@ -334,9 +357,14 @@ async def get_day_state(user_id: int, target_date: str | None = None) -> dict:
         "protein": round(sum(float(e.get("protein") or 0) for e in entries), 1),
         "fat": round(sum(float(e.get("fat") or 0) for e in entries), 1),
         "carbs": round(sum(float(e.get("carbs") or 0) for e in entries), 1),
+        "sugar": round(sum(float(e.get("sugar") or 0) for e in entries), 1),
+        "sodium": round(sum(float(e.get("sodium") or 0) for e in entries), 1),
+        "calcium": round(sum(float(e.get("calcium") or 0) for e in entries), 1),
+        "magnesium": round(sum(float(e.get("magnesium") or 0) for e in entries), 1),
     }
     water_ml = await get_water_total(user_id, day)
-    is_pro = bool(user.get("is_pro")) or _is_future_iso(user.get("pro_until"))
+    owner = is_owner(user_id)
+    is_pro = owner or bool(user.get("is_pro")) or _is_future_iso(user.get("pro_until"))
 
     return {
         "date": day,
@@ -345,8 +373,11 @@ async def get_day_state(user_id: int, target_date: str | None = None) -> dict:
         "water_ml": water_ml,
         "totals": totals,
         "entries": entries,
+        "entries_count": len(entries),
+        "entries_limit": "∞" if is_pro else 5,
         "is_pro": is_pro,
-        "pro_until": user.get("pro_until"),
+        "is_owner": owner,
+        "pro_until": "2099-12-31T23:59:59+00:00" if owner else user.get("pro_until"),
     }
 
 
@@ -354,28 +385,9 @@ async def add_quick_food(user_id: int, text: str) -> dict | None:
     cleaned = (text or "").strip()
     if not cleaned:
         return None
-    title, grams, kcal, protein, fat, carbs = _estimate_macros_from_text(cleaned)
-    ok, _ = await add_food_entry(
-        user_id,
-        {
-            "title": title,
-            "grams": grams,
-            "calories": kcal,
-            "protein": protein,
-            "fat": fat,
-            "carbs": carbs,
-        },
-    )
-    if not ok:
-        return None
-    return {
-        "name": title,
-        "grams": grams,
-        "calories": kcal,
-        "protein": protein,
-        "fat": fat,
-        "carbs": carbs,
-    }
+    payload = _estimate_macros_from_text(cleaned)
+    ok, _ = await add_food_entry(user_id, payload)
+    return payload if ok else None
 
 
 async def get_today_summary(user_id: int, target_date: str | None = None) -> dict:
@@ -386,7 +398,7 @@ async def get_today_summary(user_id: int, target_date: str | None = None) -> dic
         "protein": totals["protein"],
         "fat": totals["fat"],
         "carbs": totals["carbs"],
-        "meals_count": len(state["entries"]),
+        "meals_count": state["entries_count"],
         "water_ml": state["water_ml"],
     }
 

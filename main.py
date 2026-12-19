@@ -2,9 +2,10 @@ import asyncio
 import os
 from contextlib import asynccontextmanager
 
+import httpx
 import uvicorn
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -18,14 +19,11 @@ from database import (
     delete_food_entry,
     get_day_state,
     init_db,
+    is_owner,
+    search_foods,
     set_daily_goal,
     set_pro,
 )
-
-ADMIN_PRO_CODE = os.getenv("ADMIN_PRO_CODE", "").strip()
-ADMIN_IDS = {
-    int(x.strip()) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()
-}
 
 
 @asynccontextmanager
@@ -47,6 +45,8 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 class FoodCreate(BaseModel):
     user_id: int
     title: str
+    meal_type: str = "breakfast"
+    log_date: str | None = None
     grams: float = 100
     calories: float = 0
     protein: float = 0
@@ -61,17 +61,12 @@ class FoodCreate(BaseModel):
 class WaterReq(BaseModel):
     user_id: int
     ml: int = 250
+    log_date: str | None = None
 
 
 class GoalReq(BaseModel):
     user_id: int
     daily_goal: int
-
-
-class AdminProCodeReq(BaseModel):
-    user_id: int
-    code: str = ""
-    days: int = 365
 
 
 class InvoiceReq(BaseModel):
@@ -93,8 +88,51 @@ async def index():
 
 
 @app.get("/api/state")
-async def api_state(user_id: int):
-    return await get_day_state(user_id)
+async def api_state(user_id: int, date: str | None = None):
+    return await get_day_state(user_id, target_date=date)
+
+
+@app.get("/api/foods/search")
+async def api_foods_search(q: str = Query(default="", max_length=60)):
+    return {"items": search_foods(q, limit=10)}
+
+
+@app.get("/api/foods/barcode/{code}")
+async def api_food_barcode(code: str):
+    barcode = code.strip()
+    if not barcode.isdigit():
+        raise HTTPException(status_code=400, detail="Штрих-код має містити лише цифри")
+    url = f"https://world.openfoodfacts.org/api/v0/product/{barcode}.json"
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.get(url)
+            if resp.status_code != 200:
+                raise HTTPException(status_code=404, detail="Продукт не знайдено")
+            data = resp.json()
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=502, detail="Не вдалося зв'язатися з базою штрих-кодів")
+
+    if data.get("status") != 1 or not data.get("product"):
+        raise HTTPException(status_code=404, detail="Продукт з таким штрих-кодом не знайдено")
+
+    p = data["product"]
+    n = p.get("nutriments") or {}
+    title = (p.get("product_name_uk") or p.get("product_name") or p.get("generic_name") or f"Товар {barcode}").strip()
+    kcal = n.get("energy-kcal_100g") or (float(n.get("energy_100g") or 0) / 4.184)
+    return {
+        "barcode": barcode,
+        "title": title[:100],
+        "calories": round(float(kcal or 0), 1),
+        "protein": round(float(n.get("proteins_100g") or 0), 1),
+        "fat": round(float(n.get("fat_100g") or 0), 1),
+        "carbs": round(float(n.get("carbohydrates_100g") or 0), 1),
+        "sugar": round(float(n.get("sugars_100g") or 0), 1),
+        "sodium": round(float(n.get("sodium_100g") or 0) * 1000, 1),
+        "calcium": round(float(n.get("calcium_100g") or 0) * 1000, 1),
+        "magnesium": round(float(n.get("magnesium_100g") or 0) * 1000, 1),
+    }
 
 
 @app.post("/api/food")
@@ -115,7 +153,7 @@ async def api_delete_food(entry_id: int, user_id: int):
 
 @app.post("/api/water")
 async def api_water(req: WaterReq):
-    total = await add_water(req.user_id, req.ml)
+    total = await add_water(req.user_id, req.ml, log_date=req.log_date)
     return {"water_ml": total}
 
 
@@ -123,17 +161,6 @@ async def api_water(req: WaterReq):
 async def api_goal(req: GoalReq):
     goal = await set_daily_goal(req.user_id, req.daily_goal)
     return {"daily_goal": goal}
-
-
-@app.post("/api/admin/activate-pro")
-async def api_admin_activate_pro(req: AdminProCodeReq):
-    code = (req.code or "").strip()
-    is_admin_id = req.user_id in ADMIN_IDS
-    code_ok = bool(ADMIN_PRO_CODE and code == ADMIN_PRO_CODE)
-    if not (code_ok or is_admin_id):
-        raise HTTPException(status_code=403, detail="Невірний адмін-код або недостатньо прав")
-    res = await set_pro(req.user_id, days=req.days)
-    return {"ok": True, **res}
 
 
 @app.post("/api/payments/create-invoice")
