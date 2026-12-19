@@ -9,19 +9,46 @@ ADMIN_IDS = {int(x.strip()) for x in os.getenv("ADMIN_IDS", "").split(",") if x.
 DEV_IDS = {int(x.strip()) for x in os.getenv("DEV_IDS", "").split(",") if x.strip().isdigit()}
 OWNER_IDS = ADMIN_IDS | DEV_IDS
 
+# Розширений каталог продуктів і страв (на 100 г)
 FOOD_CATALOG = [
     {"title": "Копчена ковбаса", "calories": 460, "protein": 18.0, "fat": 42.0, "carbs": 0.5, "sugar": 0.2, "sodium": 1650, "calcium": 15, "magnesium": 18},
     {"title": "Шоколад чорний 70%", "calories": 560, "protein": 7.8, "fat": 40.0, "carbs": 33.0, "sugar": 28.0, "sodium": 20, "calcium": 65, "magnesium": 175},
     {"title": "Шоколад молочний", "calories": 535, "protein": 7.6, "fat": 30.0, "carbs": 59.0, "sugar": 51.0, "sodium": 80, "calcium": 190, "magnesium": 60},
     {"title": "Куряче філе варене", "calories": 165, "protein": 31.0, "fat": 3.6, "carbs": 0.0, "sugar": 0.0, "sodium": 74, "calcium": 15, "magnesium": 29},
     {"title": "Курячі котлети", "calories": 210, "protein": 19.5, "fat": 12.0, "carbs": 6.5, "sugar": 1.0, "sodium": 380, "calcium": 25, "magnesium": 22},
+    {"title": "Курка запечена", "calories": 190, "protein": 27.0, "fat": 8.5, "carbs": 0.0, "sugar": 0.0, "sodium": 90, "calcium": 14, "magnesium": 26},
     {"title": "Свинина тушкована", "calories": 260, "protein": 18.0, "fat": 20.5, "carbs": 1.0, "sugar": 0.5, "sodium": 390, "calcium": 18, "magnesium": 20},
     {"title": "Плов зі свининою", "calories": 220, "protein": 9.5, "fat": 10.5, "carbs": 22.0, "sugar": 1.5, "sodium": 410, "calcium": 20, "magnesium": 25},
+    {"title": "Шовковиця свіжа", "calories": 43, "protein": 1.4, "fat": 0.4, "carbs": 9.8, "sugar": 8.1, "sodium": 10, "calcium": 39, "magnesium": 18},
     {"title": "Гречка варена", "calories": 110, "protein": 4.2, "fat": 1.1, "carbs": 21.3, "sugar": 0.9, "sodium": 5, "calcium": 18, "magnesium": 85},
+    {"title": "Рис варений", "calories": 130, "protein": 2.7, "fat": 0.3, "carbs": 28.0, "sugar": 0.1, "sodium": 2, "calcium": 10, "magnesium": 12},
     {"title": "Вівсянка на молоці", "calories": 120, "protein": 4.5, "fat": 4.0, "carbs": 16.5, "sugar": 4.5, "sodium": 42, "calcium": 95, "magnesium": 40},
     {"title": "Яйце варене", "calories": 155, "protein": 13.0, "fat": 11.0, "carbs": 1.1, "sugar": 1.1, "sodium": 124, "calcium": 50, "magnesium": 10},
     {"title": "Сир твердий", "calories": 350, "protein": 24.0, "fat": 27.0, "carbs": 1.3, "sugar": 0.5, "sodium": 650, "calcium": 720, "magnesium": 28},
+    {"title": "Сир кисломолочний 5%", "calories": 121, "protein": 17.0, "fat": 5.0, "carbs": 1.8, "sugar": 1.8, "sodium": 42, "calcium": 164, "magnesium": 23},
     {"title": "Банан", "calories": 89, "protein": 1.1, "fat": 0.3, "carbs": 22.8, "sugar": 12.2, "sodium": 1, "calcium": 5, "magnesium": 27},
+    {"title": "Яблуко", "calories": 52, "protein": 0.3, "fat": 0.2, "carbs": 14.0, "sugar": 10.4, "sodium": 1, "calcium": 6, "magnesium": 5},
+    {"title": "Лосось запечений", "calories": 208, "protein": 20.0, "fat": 13.0, "carbs": 0.0, "sugar": 0.0, "sodium": 59, "calcium": 12, "magnesium": 29},
+    {"title": "Картопля варена", "calories": 82, "protein": 2.0, "fat": 0.1, "carbs": 18.0, "sugar": 0.9, "sodium": 5, "calcium": 10, "magnesium": 22},
+    {"title": "Борщ український", "calories": 58, "protein": 2.5, "fat": 2.2, "carbs": 7.0, "sugar": 2.8, "sodium": 340, "calcium": 22, "magnesium": 18},
+]
+
+KEYWORD_MAP = [
+    (("ковбас", "колбас"), FOOD_CATALOG[0]),
+    (("шоколад",), FOOD_CATALOG[1]),
+    (("куряч", "курк", "куриц", "філе"), FOOD_CATALOG[3]),
+    (("свинин", "плов"), FOOD_CATALOG[6]),
+    (("шовковиц", "шелковиц"), FOOD_CATALOG[8]),
+    (("гречк",), FOOD_CATALOG[9]),
+    (("рис",), FOOD_CATALOG[10]),
+    (("вівсян", "овсян"), FOOD_CATALOG[11]),
+    (("яйц", "яєчн", "омлет"), FOOD_CATALOG[12]),
+    (("сир тверд", "сыр"), FOOD_CATALOG[13]),
+    (("банан",), FOOD_CATALOG[15]),
+    (("яблук", "яблок"), FOOD_CATALOG[16]),
+    (("лосос", "риб", "рыб"), FOOD_CATALOG[17]),
+    (("картопл", "картош"), FOOD_CATALOG[18]),
+    (("борщ", "суп"), FOOD_CATALOG[19]),
 ]
 
 
@@ -137,31 +164,38 @@ def search_foods(query: str, limit: int = 8) -> list[dict]:
     return (starts + contains)[:limit]
 
 
+def extract_grams(text: str, default: float = 100.0) -> float:
+    lower = (text or "").lower()
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:г|гр|грам|грамм|g|мл|ml)", lower)
+    if m:
+        return max(1.0, float(m.group(1).replace(",", ".")))
+    return float(default)
+
+
 def estimate_macros_fallback(text: str) -> dict:
     raw = (text or "").strip()
     lower = raw.lower()
-    grams = 100.0
-    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:г|гр|g|мл|ml)", lower)
-    if m:
-        grams = float(m.group(1).replace(",", "."))
-    base = next((x for x in FOOD_CATALOG if any(w in lower for w in x["title"].lower().split() if len(w) >= 4)), None)
+    grams = extract_grams(lower, default=100.0)
+
+    base = None
+    for keys, item in KEYWORD_MAP:
+        if any(k in lower for k in keys):
+            base = item
+            break
     if not base:
-        if "ковбас" in lower or "колбас" in lower:
-            base = FOOD_CATALOG[0]
-        elif "шоколад" in lower:
-            base = FOOD_CATALOG[1]
-        else:
-            base = {
-                "title": raw[:120],
-                "calories": 160,
-                "protein": 8.0,
-                "fat": 6.0,
-                "carbs": 18.0,
-                "sugar": 2.0,
-                "sodium": 150,
-                "calcium": 20,
-                "magnesium": 15,
-            }
+        matches = search_foods(lower, limit=1)
+        base = matches[0] if matches else {
+            "title": raw[:120],
+            "calories": 150,
+            "protein": 7.0,
+            "fat": 5.5,
+            "carbs": 16.0,
+            "sugar": 2.0,
+            "sodium": 140,
+            "calcium": 20,
+            "magnesium": 15,
+        }
+
     f = grams / 100.0
     return {
         "title": raw[:120],
@@ -187,7 +221,7 @@ async def add_food_entry(user_id: int, entry: dict | str, grams: float = 100.0) 
     else:
         payload = dict(entry or {})
         title = (payload.get("title") or payload.get("food_name") or "").strip() or "Страва"
-        grams_val = float(payload.get("grams") or grams or 100.0)
+        grams_val = float(payload.get("grams") or extract_grams(title, grams) or 100.0)
         meal_type = payload.get("meal_type") if payload.get("meal_type") in ("breakfast", "lunch", "dinner") else "breakfast"
         target_date = (payload.get("log_date") or today).strip() or today
         if payload.get("calories") is None or float(payload.get("calories") or 0) <= 0:

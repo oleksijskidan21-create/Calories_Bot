@@ -9,14 +9,17 @@
     body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f4f6f8; color: #111827; padding: 14px; }
     .card { background: #fff; border-radius: 16px; padding: 14px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.05); }
     .row { display: flex; gap: 8px; align-items: center; }
-    input, button { padding: 10px 12px; border-radius: 10px; border: 1px solid #d1d5db; font-size: 14px; }
-    input { width: 100%; box-sizing: border-box; }
+    input, select, button { padding: 10px 12px; border-radius: 10px; border: 1px solid #d1d5db; font-size: 14px; }
+    input, select { width: 100%; box-sizing: border-box; }
     button { background: #16a34a; color: #fff; border: none; font-weight: 700; cursor: pointer; }
     button.sec { background: #f97316; }
     button.ghost { background: #e5e7eb; color: #111827; }
     .entry { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #f1f5f9; }
     .muted { color: #6b7280; font-size: 13px; }
     .advice { background: #ecfdf5; border: 1px solid #bbf7d0; color: #14532d; padding: 10px; border-radius: 10px; margin-top: 8px; font-size: 13px; }
+    .bar-wrap { height: 10px; background: #e5e7eb; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+    .bar-fill { height: 100%; background: #16a34a; transition: width .25s ease; }
+    .bar-fill.over { background: #ef4444; }
   </style>
 </head>
 <body>
@@ -25,8 +28,14 @@
       <strong>🥗 CaloLaba</strong>
       <span id="proBadge" class="muted">FREE</span>
     </div>
+    <div class="row" style="justify-content:space-between; margin-top:8px;">
+      <button class="ghost" onclick="shiftDay(-1)">‹</button>
+      <strong id="dateLabel">Сьогодні</strong>
+      <button class="ghost" onclick="shiftDay(1)">›</button>
+    </div>
     <h2 id="kcalTitle" style="margin:8px 0 4px;">0 / 2000 ккал</h2>
     <div id="macrosLine" class="muted">Б: 0г · Ж: 0г · В: 0г</div>
+    <div class="bar-wrap"><div id="kcalBar" class="bar-fill" style="width:0%"></div></div>
   </div>
 
   <div class="card">
@@ -38,11 +47,19 @@
 
   <div class="card">
     <div class="row" style="margin-bottom:8px;">
-      <input id="foodName" placeholder="Страва (напр. копчена ковбаса 60г)" />
+      <select id="mealType">
+        <option value="breakfast">🌅 Сніданок</option>
+        <option value="lunch">☀️ Обід</option>
+        <option value="dinner">🌙 Вечеря</option>
+      </select>
+      <input id="gramsInp" type="number" min="1" value="100" placeholder="г" style="max-width:100px;" />
+    </div>
+    <div class="row" style="margin-bottom:8px;">
+      <input id="foodName" placeholder="Страва (напр. куряче філе 150г)" />
       <button class="ghost" onclick="aiEstimate()">✨ AI</button>
     </div>
     <div class="row" style="margin-bottom:8px;">
-      <input id="kcalInp" type="number" placeholder="ккал" />
+      <input id="kcalInp" type="number" step="0.1" placeholder="ккал" />
       <input id="pInp" type="number" step="0.1" placeholder="Б" />
       <input id="fInp" type="number" step="0.1" placeholder="Ж" />
       <input id="cInp" type="number" step="0.1" placeholder="В" />
@@ -52,7 +69,7 @@
   </div>
 
   <div class="card">
-    <strong>🍽 Записи за сьогодні</strong>
+    <strong>🍽 Записи за день</strong>
     <div id="entriesList" style="margin-top:8px;"></div>
   </div>
 
@@ -75,21 +92,44 @@
     const tg = window.Telegram?.WebApp;
     if (tg) { tg.ready(); tg.expand(); }
     const userId = tg?.initDataUnsafe?.user?.id || 1001;
+    let currentDate = new Date();
     let reminderTimer = null;
 
+    const fmtDate = (d) => d.toISOString().slice(0, 10);
+    function shiftDay(delta) {
+      currentDate.setDate(currentDate.getDate() + delta);
+      loadState();
+    }
+
+    function parseGramsFromText(text) {
+      const m = text.match(/(\d+(?:[.,]\d+)?)\s*(?:г|гр|грам|грамм|g|мл|ml)/i);
+      return m ? parseFloat(m[1].replace(",", ".")) : null;
+    }
+
     async function loadState() {
-      const res = await fetch(`/api/state?user_id=${userId}`);
+      const day = fmtDate(currentDate);
+      document.getElementById("dateLabel").textContent = day === fmtDate(new Date()) ? `Сьогодні · ${day}` : day;
+      const res = await fetch(`/api/state?user_id=${userId}&date=${day}`);
       const data = await res.json();
       const t = data.totals || {};
+      const kcal = Math.round(t.calories || 0);
+      const goal = data.daily_goal || 2000;
+      const pct = Math.min(100, Math.round((kcal / goal) * 100));
+
       document.getElementById("proBadge").textContent = data.is_pro ? "PRO" : "FREE";
-      document.getElementById("kcalTitle").textContent = `${Math.round(t.calories || 0)} / ${data.daily_goal} ккал`;
+      document.getElementById("kcalTitle").textContent = `${kcal} / ${goal} ккал`;
       document.getElementById("macrosLine").textContent = `Б: ${t.protein || 0}г · Ж: ${t.fat || 0}г · В: ${t.carbs || 0}г`;
+      const bar = document.getElementById("kcalBar");
+      bar.style.width = pct + "%";
+      bar.className = "bar-fill" + (kcal > goal ? " over" : "");
+
       document.getElementById("waterTitle").textContent = `💧 Вода: ${data.water_ml || 0} / ${data.water_goal || 2000} мл`;
+      const mealLabels = { breakfast: "🌅 Сніданок", lunch: "☀️ Обід", dinner: "🌙 Вечеря" };
       const list = document.getElementById("entriesList");
       list.innerHTML = (data.entries || []).map(e => `
         <div class="entry">
           <div>
-            <div><strong>${e.title}</strong> (${e.grams}г)</div>
+            <div><strong>${e.title}</strong> (${e.grams}г) · <span class="muted">${mealLabels[e.meal_type] || ""}</span></div>
             <div class="muted">${e.calories} ккал · Б ${e.protein} · Ж ${e.fat} · В ${e.carbs}</div>
           </div>
           <button class="ghost" onclick="delEntry(${e.id})">✕</button>
@@ -98,18 +138,24 @@
     }
 
     async function aiEstimate() {
-      const text = document.getElementById("foodName").value.trim();
-      if (!text) return;
+      const rawText = document.getElementById("foodName").value.trim();
+      if (!rawText) return;
+      const gramsFromText = parseGramsFromText(rawText);
+      const grams = gramsFromText || Number(document.getElementById("gramsInp").value || 100);
+      document.getElementById("gramsInp").value = grams;
+
+      const query = gramsFromText ? rawText : `${rawText} ${grams}г`;
       const res = await fetch("/api/ai/estimate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text })
+        body: JSON.stringify({ text: query })
       });
       const data = await res.json();
-      document.getElementById("kcalInp").value = data.calories || "";
-      document.getElementById("pInp").value = data.protein || "";
-      document.getElementById("fInp").value = data.fat || "";
-      document.getElementById("cInp").value = data.carbs || "";
+      document.getElementById("gramsInp").value = data.grams || grams;
+      document.getElementById("kcalInp").value = data.calories ?? "";
+      document.getElementById("pInp").value = data.protein ?? "";
+      document.getElementById("fInp").value = data.fat ?? "";
+      document.getElementById("cInp").value = data.carbs ?? "";
       const adv = document.getElementById("adviceBox");
       if (data.advice) { adv.textContent = "💡 " + data.advice; adv.style.display = "block"; }
     }
@@ -117,20 +163,27 @@
     async function addFood() {
       const title = document.getElementById("foodName").value.trim();
       if (!title) return;
+      const grams = parseGramsFromText(title) || Number(document.getElementById("gramsInp").value || 100);
       await fetch("/api/food", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           user_id: userId,
           title,
-          grams: 100,
+          meal_type: document.getElementById("mealType").value,
+          grams,
           calories: Number(document.getElementById("kcalInp").value || 0),
           protein: Number(document.getElementById("pInp").value || 0),
           fat: Number(document.getElementById("fInp").value || 0),
           carbs: Number(document.getElementById("cInp").value || 0),
+          log_date: fmtDate(currentDate),
         })
       });
       document.getElementById("foodName").value = "";
+      document.getElementById("kcalInp").value = "";
+      document.getElementById("pInp").value = "";
+      document.getElementById("fInp").value = "";
+      document.getElementById("cInp").value = "";
       loadState();
     }
 
@@ -143,7 +196,7 @@
       await fetch("/api/water", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user_id: userId, ml })
+        body: JSON.stringify({ user_id: userId, ml, log_date: fmtDate(currentDate) })
       });
       loadState();
     }
