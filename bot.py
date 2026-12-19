@@ -3,10 +3,17 @@ from aiogram import Bot, Dispatcher, F, types
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.filters import Command
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup, WebAppInfo
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    LabeledPrice,
+    ReplyKeyboardMarkup,
+    WebAppInfo,
+)
 
 from ai_nutrition import analyze_food_photo_ai, analyze_food_text_ai
-from database import add_food_entry, get_day_state, set_pro
+from database import add_food_entry, get_day_state, set_user_pro
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
@@ -62,7 +69,10 @@ async def cmd_pro(message: types.Message) -> None:
         [InlineKeyboardButton(text="⭐ Місяць (500 ⭐)", callback_data="buy_pro_month")],
         [InlineKeyboardButton(text="💎 Рік (1800 ⭐)", callback_data="buy_pro_year")],
     ])
-    await message.answer("⭐ <b>CaloLaba PRO</b>: фото-сканер страв, AI-поради та безліміт.", reply_markup=kb)
+    await message.answer(
+        "⭐ <b>CaloLaba PRO</b>: фото-сканер страв, відстеження цукру/солі, без реклами та розширений аналіз.",
+        reply_markup=kb,
+    )
 
 
 @dp.callback_query(F.data.in_({"buy_pro_month", "buy_pro_year"}))
@@ -74,10 +84,11 @@ async def cb_buy_pro(callback: types.CallbackQuery) -> None:
     title = "CaloLaba PRO (1 рік)" if is_year else "CaloLaba PRO (1 місяць)"
     link = await bot.create_invoice_link(
         title=title,
-        description="PRO доступ",
+        description="Цукор/сіль, безліміт AI-фотосканера, без реклами та аналіз раціону",
         payload=f"pro_{days}_{uid}",
+        provider_token="",
         currency="XTR",
-        prices=[{"label": title, "amount": amount}],
+        prices=[LabeledPrice(label=title, amount=amount)],
     )
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="💳 Оплатити в Stars", url=link)]])
     await callback.message.answer(f"Оплата <b>{title}</b>:", reply_markup=kb)
@@ -94,8 +105,8 @@ async def on_paid(message: types.Message) -> None:
     uid = message.from_user.id if message.from_user else 0
     payload = message.successful_payment.invoice_payload or ""
     days = 365 if "_365_" in payload else 30
-    await set_pro(uid, days=days)
-    await message.answer(f"✅ PRO активовано на {days} днів!", reply_markup=main_kb())
+    await set_user_pro(uid, True)
+    await message.answer(f"✅ CaloLaba PRO активовано на {days} днів!", reply_markup=main_kb())
 
 
 @dp.message(F.photo)

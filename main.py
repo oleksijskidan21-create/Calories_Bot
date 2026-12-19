@@ -5,6 +5,8 @@ from typing import Optional
 
 import httpx
 import uvicorn
+from aiogram import Bot
+from aiogram.types import LabeledPrice
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -24,6 +26,8 @@ from database import (
     add_water,
     set_user_pro,
 )
+
+BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 
 
 @asynccontextmanager
@@ -75,58 +79,60 @@ class WaterReq(BaseModel):
     delta_ml: int = 250
 
 
+class InvoiceReq(BaseModel):
+    user_id: int
+    plan: str = "month"  # "month" | "year"
+
+
 async def _fetch_openfoodfacts(query: str) -> list[dict]:
     q = (query or "").strip()
     if len(q) < 2:
         return []
     results = []
     try:
-        async with httpx.AsyncClient(timeout=4.5) as client:
+        async with httpx.AsyncClient(timeout=6.0) as client:
             if q.isdigit() and len(q) >= 8:
                 resp = await client.get(f"https://world.openfoodfacts.org/api/v0/product/{q}.json")
                 if resp.status_code == 200:
                     data = resp.json()
-                    if data.get("status") == 1 and data.get("product"):
-                        products = [data["product"]]
-                    else:
-                        products = []
+                    products = [data["product"]] if data.get("status") == 1 and data.get("product") else []
                 else:
                     products = []
             else:
                 resp = await client.get(
-                    "https://world.openfoodfacts.org/cgi/search.pl",
+                    "https://ua.openfoodfacts.org/cgi/search.pl",
                     params={
                         "search_terms": q,
                         "search_simple": 1,
                         "action": "process",
                         "json": 1,
-                        "page_size": 10,
+                        "page_size": 25,
                         "lc": "uk",
                     },
                 )
                 products = resp.json().get("products", []) if resp.status_code == 200 else []
 
-            for p in products:
-                name = (p.get("product_name_uk") or p.get("product_name") or "").strip()
-                nut = p.get("nutriments") or {}
-                kcal = nut.get("energy-kcal_100g") or nut.get("energy-kcal")
-                if not name or kcal is None:
-                    continue
-                item = {
-                    "name": name,
-                    "category": "product",
-                    "barcode": p.get("code"),
-                    "kcal": round(float(kcal or 0), 1),
-                    "protein": round(float(nut.get("proteins_100g") or 0), 1),
-                    "carbs": round(float(nut.get("carbohydrates_100g") or 0), 1),
-                    "fat": round(float(nut.get("fat_100g") or 0), 1),
-                    "fiber": round(float(nut.get("fiber_100g") or 0), 1),
-                    "sugar": round(float(nut.get("sugars_100g") or 0), 1),
-                    "salt": round(float(nut.get("salt_100g") or 0), 2),
-                    "source": "off",
-                }
-                results.append(item)
-                await upsert_catalog_food(item)
+        for p in products:
+            name = (p.get("product_name_uk") or p.get("product_name") or "").strip()
+            nut = p.get("nutriments") or {}
+            kcal = nut.get("energy-kcal_100g") or nut.get("energy-kcal")
+            if not name or kcal is None:
+                continue
+            item = {
+                "name": name,
+                "category": "product",
+                "barcode": p.get("code"),
+                "kcal": round(float(kcal or 0), 1),
+                "protein": round(float(nut.get("proteins_100g") or 0), 1),
+                "carbs": round(float(nut.get("carbohydrates_100g") or 0), 1),
+                "fat": round(float(nut.get("fat_100g") or 0), 1),
+                "fiber": round(float(nut.get("fiber_100g") or 0), 1),
+                "sugar": round(float(nut.get("sugars_100g") or 0), 1),
+                "salt": round(float(nut.get("salt_100g") or 0), 2),
+                "source": "off",
+            }
+            results.append(item)
+            await upsert_catalog_food(item)
     except Exception:
         pass
     return results
@@ -144,7 +150,7 @@ async def index():
 @app.get("/api/foods/search")
 async def api_search_foods(q: str = "", category: str = "all"):
     items = await search_foods_db(q, category, limit=30)
-    if q.strip() and len(items) < 5:
+    if q.strip() and len(items) < 15:
         off_items = await _fetch_openfoodfacts(q)
         existing_names = {x["name"].lower() for x in items}
         for o in off_items:
@@ -206,6 +212,30 @@ async def api_add_water(req: WaterReq):
     d = req.log_date or date.today().isoformat()
     new_ml = await add_water(req.user_id, d, req.delta_ml)
     return {"status": "ok", "water_ml": new_ml}
+
+
+@app.post("/api/payments/create-invoice")
+async def api_create_invoice(req: InvoiceReq):
+    if not BOT_TOKEN:
+        return {"ok": False, "error": "BOT_TOKEN not configured"}
+    is_year = req.plan == "year"
+    days = 365 if is_year else 30
+    amount = 1800 if is_year else 500
+    title = "CaloLaba PRO (1 рік)" if is_year else "CaloLaba PRO (1 місяць)"
+
+    bot = Bot(token=BOT_TOKEN)
+    try:
+        link = await bot.create_invoice_link(
+            title=title,
+            description="Цукор/сіль, безліміт AI-фотосканера, без реклами та аналіз раціону",
+            payload=f"pro_{days}_{req.user_id}",
+            provider_token="",
+            currency="XTR",
+            prices=[LabeledPrice(label=title, amount=amount)],
+        )
+        return {"ok": True, "invoice_link": link}
+    finally:
+        await bot.session.close()
 
 
 @app.post("/api/pro/toggle")
