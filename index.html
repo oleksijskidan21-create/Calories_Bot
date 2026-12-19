@@ -2,437 +2,161 @@
 <html lang="uk">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CaloLaba</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
-    :root {
-      --bg: #f6f8f5;
-      --card: #ffffff;
-      --text: #1c2826;
-      --muted: #64748b;
-      --border: #e5eae2;
-      --green: #16a34a;
-      --green-soft: #dcfce7;
-      --orange: #f97316;
-      --orange-soft: #ffedd5;
-      --red: #ef4444;
-      --red-soft: #fee2e2;
-      --blue: #0ea5e9;
-      --blue-soft: #e0f2fe;
-      --shadow: 0 6px 20px rgba(28, 40, 38, 0.06);
-    }
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { margin: 0; padding: 14px 14px 40px; background: var(--bg); color: var(--text); }
-    .container { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
-
-    /* Header */
-    .header { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px; }
-    .brand { display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 800; color: var(--text); }
-    .badge { padding: 5px 12px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: .5px; background: var(--orange-soft); color: #c2410c; border: 1px solid #fed7aa; }
-    .badge.pro { background: var(--green-soft); color: #15803d; border-color: #bbf7d0; }
-
-    /* Date Switcher */
-    .date-bar { display: flex; justify-content: space-between; align-items: center; background: var(--card); border-radius: 16px; padding: 8px 12px; border: 1px solid var(--border); box-shadow: var(--shadow); }
-    .date-btn { background: #f1f5f0; border: none; border-radius: 10px; width: 34px; height: 34px; font-size: 18px; font-weight: 700; color: var(--text); cursor: pointer; }
-    .date-label { font-weight: 700; font-size: 15px; }
-
-    /* Card */
-    .card { background: var(--card); border-radius: 20px; padding: 16px; border: 1px solid var(--border); box-shadow: var(--shadow); }
-
-    /* Progress Ring */
-    .hero { display: flex; align-items: center; gap: 16px; }
-    .ring-wrap { position: relative; width: 96px; height: 96px; flex-shrink: 0; }
-    .ring-svg { transform: rotate(-90deg); width: 96px; height: 96px; }
-    .ring-bg { fill: none; stroke: #e5eae2; stroke-width: 10; }
-    .ring-fg { fill: none; stroke: var(--green); stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset .35s ease, stroke .25s ease; }
-    .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-    .ring-pct { font-size: 20px; font-weight: 800; }
-    .ring-sub { font-size: 10px; color: var(--muted); font-weight: 600; }
-
-    .hero-info { flex: 1; min-width: 0; }
-    .kcal-line { font-size: 22px; font-weight: 800; margin-bottom: 4px; }
-    .kcal-line.over { color: var(--red); }
-    .macros { font-size: 13px; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
-    .meta-line { font-size: 12px; color: var(--muted); }
-    .micro-box { margin-top: 12px; padding: 9px 12px; border-radius: 12px; background: #f8faf8; border: 1px dashed var(--border); font-size: 12px; color: var(--muted); text-align: center; }
-    .micro-box.pro { border-style: solid; background: var(--green-soft); color: #166534; font-weight: 600; }
-
-    /* Water + Goal */
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f4f6f8; color: #111827; padding: 14px; }
+    .card { background: #fff; border-radius: 16px; padding: 14px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.05); }
     .row { display: flex; gap: 8px; align-items: center; }
-    .water-pill { font-weight: 700; font-size: 14px; color: #0369a1; flex: 1; }
-    .btn { border: none; border-radius: 12px; padding: 10px 14px; font-size: 14px; font-weight: 700; cursor: pointer; transition: transform .1s ease, opacity .15s ease; }
-    .btn:active { transform: scale(0.97); }
-    .btn-blue { background: var(--blue-soft); color: #0369a1; }
-    .btn-orange { background: var(--orange); color: #fff; }
-    .btn-green { background: var(--green); color: #fff; width: 100%; padding: 13px; font-size: 15px; border-radius: 14px; }
-
-    input, select {
-      width: 100%; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--border);
-      background: #f9fbf8; color: var(--text); font-size: 14px; outline: none;
-    }
-    input:focus { border-color: var(--orange); background: #fff; }
-
-    /* Meal Tabs */
-    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
-    .tab { padding: 9px 6px; border-radius: 12px; border: 1px solid var(--border); background: #f6f8f5; font-size: 13px; font-weight: 700; color: var(--muted); cursor: pointer; text-align: center; }
-    .tab.active { background: var(--orange); color: #fff; border-color: var(--orange); }
-
-    /* Autocomplete */
-    .suggest-wrap { position: relative; }
-    .suggestions {
-      position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; background: #fff;
-      border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 12px 28px rgba(0,0,0,0.12);
-      z-index: 20; max-height: 220px; overflow-y: auto; display: none;
-    }
-    .suggest-item { padding: 10px 12px; border-bottom: 1px solid #f1f5f0; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
-    .suggest-item:last-child { border-bottom: none; }
-    .suggest-item:hover { background: var(--orange-soft); }
-    .suggest-kcal { font-weight: 700; color: var(--orange); font-size: 12px; white-space: nowrap; margin-left: 8px; }
-
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
-    .status { font-size: 12px; color: var(--green); font-weight: 600; margin-top: 6px; min-height: 16px; }
-
-    /* Entries */
-    .meal-section { margin-top: 10px; }
-    .meal-section:first-child { margin-top: 0; }
-    .meal-head { font-size: 13px; font-weight: 800; color: var(--orange); margin-bottom: 6px; display: flex; justify-content: space-between; }
-    .entry { display: flex; justify-content: space-between; align-items: center; padding: 9px 10px; border-radius: 12px; background: #f8faf8; border: 1px solid var(--border); margin-bottom: 6px; }
-    .entry-title { font-size: 14px; font-weight: 700; }
-    .entry-sub { font-size: 12px; color: var(--muted); }
-    .del-btn { background: var(--red-soft); color: var(--red); border: none; border-radius: 8px; padding: 6px 9px; font-weight: 700; cursor: pointer; }
-
-    /* PRO Card */
-    .pro-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-    .btn-star { background: linear-gradient(135deg, #fb923c, #f97316); color: #fff; font-weight: 800; }
+    input, button { padding: 10px 12px; border-radius: 10px; border: 1px solid #d1d5db; font-size: 14px; }
+    input { width: 100%; box-sizing: border-box; }
+    button { background: #16a34a; color: #fff; border: none; font-weight: 700; cursor: pointer; }
+    button.sec { background: #f97316; }
+    button.ghost { background: #e5e7eb; color: #111827; }
+    .entry { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #f1f5f9; }
+    .muted { color: #6b7280; font-size: 13px; }
+    .advice { background: #ecfdf5; border: 1px solid #bbf7d0; color: #14532d; padding: 10px; border-radius: 10px; margin-top: 8px; font-size: 13px; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <div class="header">
-      <div class="brand">🥗 CaloLaba</div>
-      <div id="proBadge" class="badge">FREE</div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between;">
+      <strong>🥗 CaloLaba</strong>
+      <span id="proBadge" class="muted">FREE</span>
     </div>
+    <h2 id="kcalTitle" style="margin:8px 0 4px;">0 / 2000 ккал</h2>
+    <div id="macrosLine" class="muted">Б: 0г · Ж: 0г · В: 0г</div>
+  </div>
 
-    <div class="date-bar">
-      <button class="date-btn" id="prevDayBtn" title="Попередній день">‹</button>
-      <div class="date-label" id="dateLabel">Сьогодні</div>
-      <button class="date-btn" id="nextDayBtn" title="Наступний день">›</button>
+  <div class="card">
+    <div class="row" style="justify-content:space-between;">
+      <strong id="waterTitle">💧 Вода: 0 / 2000 мл</strong>
+      <button class="ghost" onclick="addWater(250)">+250 мл</button>
     </div>
+  </div>
 
-    <div class="card">
-      <div class="hero">
-        <div class="ring-wrap">
-          <svg class="ring-svg" viewBox="0 0 100 100">
-            <circle class="ring-bg" cx="50" cy="50" r="42" />
-            <circle class="ring-fg" id="ringFg" cx="50" cy="50" r="42" stroke-dasharray="263.89" stroke-dashoffset="263.89" />
-          </svg>
-          <div class="ring-center">
-            <div class="ring-pct" id="ringPct">0%</div>
-            <div class="ring-sub">ціль</div>
-          </div>
-        </div>
-        <div class="hero-info">
-          <div class="kcal-line" id="kcalLine">0 / 2000 ккал</div>
-          <div class="macros" id="macrosLine">Б: 0г · Ж: 0г · В: 0г</div>
-          <div class="meta-line" id="entriesLine">Записів: 0/5</div>
-        </div>
-      </div>
-      <div class="micro-box" id="microBox">🔒 Мікроелементи (цукор, сіль, Ca, Mg) відкриваються в PRO</div>
+  <div class="card">
+    <div class="row" style="margin-bottom:8px;">
+      <input id="foodName" placeholder="Страва (напр. копчена ковбаса 60г)" />
+      <button class="ghost" onclick="aiEstimate()">✨ AI</button>
     </div>
-
-    <div class="card">
-      <div class="row" style="margin-bottom: 10px;">
-        <div class="water-pill" id="waterLine">💧 Вода: 0 / 2000 мл</div>
-        <button class="btn btn-blue" id="addWaterBtn">+250 мл</button>
-      </div>
-      <div class="row">
-        <input id="goalInput" type="number" placeholder="Денна ціль ккал (напр. 2200)" />
-        <button class="btn btn-orange" id="saveGoalBtn">Ціль</button>
-      </div>
+    <div class="row" style="margin-bottom:8px;">
+      <input id="kcalInp" type="number" placeholder="ккал" />
+      <input id="pInp" type="number" step="0.1" placeholder="Б" />
+      <input id="fInp" type="number" step="0.1" placeholder="Ж" />
+      <input id="cInp" type="number" step="0.1" placeholder="В" />
     </div>
+    <button style="width:100%;" onclick="addFood()">+ Додати запис</button>
+    <div id="adviceBox" class="advice" style="display:none;"></div>
+  </div>
 
-    <div class="card">
-      <div class="tabs">
-        <button class="tab active" data-meal="breakfast">🌅 Сніданок</button>
-        <button class="tab" data-meal="lunch">☀️ Обід</button>
-        <button class="tab" data-meal="dinner">🌙 Вечеря</button>
-      </div>
+  <div class="card">
+    <strong>🍽 Записи за сьогодні</strong>
+    <div id="entriesList" style="margin-top:8px;"></div>
+  </div>
 
-      <div class="row" style="margin-bottom: 8px;">
-        <input id="barcodeInput" type="number" placeholder="Штрих-код (напр. 5449000000996)" />
-        <button class="btn btn-orange" id="barcodeBtn" style="white-space:nowrap;">🔍 Код</button>
-      </div>
+  <div class="card">
+    <strong>⏰ Нагадування</strong>
+    <div class="muted" style="margin:6px 0;">Локальне нагадування про воду та прийом їжі (поки відкрито Mini App).</div>
+    <button class="ghost" onclick="enableReminder()">Увімкнути нагадування (кожні 2 год)</button>
+  </div>
 
-      <div class="suggest-wrap">
-        <input id="foodTitle" type="text" placeholder="Страва (почніть вводити: куряче, плов...)" autocomplete="off" />
-        <div class="suggestions" id="suggestionsBox"></div>
-      </div>
-
-      <div class="grid-2">
-        <input id="foodGrams" type="number" value="100" placeholder="Вага (г)" />
-        <input id="foodKcal" type="number" placeholder="ккал" />
-      </div>
-      <div class="grid-3">
-        <input id="foodP" type="number" placeholder="Білки г" />
-        <input id="foodF" type="number" placeholder="Жири г" />
-        <input id="foodC" type="number" placeholder="Вуглеводи г" />
-      </div>
-
-      <div style="margin-top: 10px;">
-        <button class="btn btn-green" id="addFoodBtn">+ Додати запис</button>
-      </div>
-      <div class="status" id="statusMsg"></div>
-    </div>
-
-    <div class="card" id="proCard">
-      <div style="font-weight: 800; font-size: 15px;">💎 PRO-підписка (Telegram Stars)</div>
-      <div class="pro-grid">
-        <button class="btn btn-star" id="buyMonthBtn">500 ⭐ / міс</button>
-        <button class="btn btn-star" id="buyYearBtn">1800 ⭐ / рік</button>
-      </div>
-    </div>
-
-    <div class="card" id="entriesCard">
-      <div style="color: var(--muted); font-size: 13px;">Поки немає записів за цей день.</div>
+  <div class="card" id="proCard">
+    <strong>💎 PRO-підписка (Telegram Stars)</strong>
+    <div class="muted" style="margin:6px 0;">Фото-сканер страв, AI-поради та безліміт записів.</div>
+    <div class="row">
+      <button class="sec" style="flex:1;" onclick="tg?.showPopup?.({title:'PRO',message:'Оплата доступна в чаті бота через кнопку ⭐ PRO.',buttons:[{type:'ok'}]})">500 ⭐ / міс</button>
+      <button class="sec" style="flex:1;" onclick="tg?.showPopup?.({title:'PRO',message:'Оплата доступна в чаті бота через кнопку ⭐ PRO.',buttons:[{type:'ok'}]})">1800 ⭐ / рік</button>
     </div>
   </div>
 
   <script>
     const tg = window.Telegram?.WebApp;
     if (tg) { tg.ready(); tg.expand(); }
-
-    const userId = tg?.initDataUnsafe?.user?.id || 123456789;
-    let currentMeal = "breakfast";
-    let currentDate = new Date();
-    let selectedBase100 = null; // базові КБЖУ на 100г для перерахунку при зміні грамів
-
-    const fmtDate = (d) => d.toISOString().slice(0, 10);
-    const fmtLabel = (d) => {
-      const today = fmtDate(new Date());
-      const cur = fmtDate(d);
-      if (cur === today) return "Сьогодні · " + cur;
-      return cur;
-    };
-
-    const $ = (id) => document.getElementById(id);
-
-    function setStatus(msg, isErr = false) {
-      const el = $("statusMsg");
-      el.textContent = msg;
-      el.style.color = isErr ? "#ef4444" : "#16a34a";
-      if (msg) setTimeout(() => { if (el.textContent === msg) el.textContent = ""; }, 3000);
-    }
-
-    function applyBaseMacros() {
-      if (!selectedBase100) return;
-      const g = parseFloat($("foodGrams").value) || 100;
-      const f = g / 100;
-      $("foodKcal").value = (selectedBase100.calories * f).toFixed(1);
-      $("foodP").value = (selectedBase100.protein * f).toFixed(1);
-      $("foodF").value = (selectedBase100.fat * f).toFixed(1);
-      $("foodC").value = (selectedBase100.carbs * f).toFixed(1);
-    }
+    const userId = tg?.initDataUnsafe?.user?.id || 1001;
+    let reminderTimer = null;
 
     async function loadState() {
-      $("dateLabel").textContent = fmtLabel(currentDate);
-      const res = await fetch(`/api/state?user_id=${userId}&date=${fmtDate(currentDate)}`);
+      const res = await fetch(`/api/state?user_id=${userId}`);
       const data = await res.json();
-
-      const kcal = Math.round(data.totals?.calories || 0);
-      const goal = data.daily_goal || 2000;
-      const pctRaw = goal > 0 ? Math.round((kcal / goal) * 100) : 0;
-      const isOver = kcal > goal;
-
-      const circ = 263.89;
-      const offset = circ - (Math.min(pctRaw, 100) / 100) * circ;
-      const ring = $("ringFg");
-      ring.style.strokeDashoffset = offset;
-      ring.style.stroke = isOver ? "#ef4444" : (pctRaw >= 85 ? "#f97316" : "#16a34a");
-
-      $("ringPct").textContent = `${pctRaw}%`;
-      $("kcalLine").textContent = `${kcal} / ${goal} ккал`;
-      $("kcalLine").className = "kcal-line" + (isOver ? " over" : "");
-      $("macrosLine").textContent = `Б: ${data.totals?.protein || 0}г · Ж: ${data.totals?.fat || 0}г · В: ${data.totals?.carbs || 0}г`;
-      $("entriesLine").textContent = `Записів: ${data.entries_count ?? 0}/${data.entries_limit ?? 5}`;
-      $("waterLine").textContent = `💧 Вода: ${data.water_ml || 0} / ${data.water_goal || 2000} мл`;
-
-      const badge = $("proBadge");
-      const micro = $("microBox");
-      if (data.is_pro) {
-        badge.textContent = data.is_owner ? "OWNER · PRO" : "PRO";
-        badge.className = "badge pro";
-        $("proCard").style.display = "none";
-        micro.className = "micro-box pro";
-        micro.textContent = `Цукор: ${data.totals?.sugar || 0}г · Сіль: ${data.totals?.sodium || 0}мг · Ca: ${data.totals?.calcium || 0}мг · Mg: ${data.totals?.magnesium || 0}мг`;
-      } else {
-        badge.textContent = "FREE";
-        badge.className = "badge";
-        $("proCard").style.display = "block";
-        micro.className = "micro-box";
-        micro.textContent = "🔒 Мікроелементи (цукор, сіль, Ca, Mg) відкриваються в PRO";
-      }
-
-      renderEntries(data.entries || []);
+      const t = data.totals || {};
+      document.getElementById("proBadge").textContent = data.is_pro ? "PRO" : "FREE";
+      document.getElementById("kcalTitle").textContent = `${Math.round(t.calories || 0)} / ${data.daily_goal} ккал`;
+      document.getElementById("macrosLine").textContent = `Б: ${t.protein || 0}г · Ж: ${t.fat || 0}г · В: ${t.carbs || 0}г`;
+      document.getElementById("waterTitle").textContent = `💧 Вода: ${data.water_ml || 0} / ${data.water_goal || 2000} мл`;
+      const list = document.getElementById("entriesList");
+      list.innerHTML = (data.entries || []).map(e => `
+        <div class="entry">
+          <div>
+            <div><strong>${e.title}</strong> (${e.grams}г)</div>
+            <div class="muted">${e.calories} ккал · Б ${e.protein} · Ж ${e.fat} · В ${e.carbs}</div>
+          </div>
+          <button class="ghost" onclick="delEntry(${e.id})">✕</button>
+        </div>
+      `).join("") || '<div class="muted">Записів ще немає</div>';
     }
 
-    function renderEntries(entries) {
-      const card = $("entriesCard");
-      if (!entries.length) {
-        card.innerHTML = `<div style="color: var(--muted); font-size: 13px;">Поки немає записів за цей день.</div>`;
-        return;
-      }
-      const groups = {
-        breakfast: { title: "🌅 Сніданок", items: [] },
-        lunch: { title: "☀️ Обід", items: [] },
-        dinner: { title: "🌙 Вечеря", items: [] },
-      };
-      for (const e of entries) {
-        const key = groups[e.meal_type] ? e.meal_type : "breakfast";
-        groups[key].items.push(e);
-      }
-
-      let html = "";
-      for (const key of ["breakfast", "lunch", "dinner"]) {
-        const g = groups[key];
-        if (!g.items.length) continue;
-        const sumKcal = Math.round(g.items.reduce((s, x) => s + (x.calories || 0), 0));
-        html += `<div class="meal-section"><div class="meal-head"><span>${g.title}</span><span>${sumKcal} ккал</span></div>`;
-        for (const e of g.items) {
-          html += `
-            <div class="entry">
-              <div>
-                <div class="entry-title">${e.title} <span style="color:var(--muted);font-weight:500;">(${e.grams}г)</span></div>
-                <div class="entry-sub">${Math.round(e.calories)} ккал · Б ${e.protein} · Ж ${e.fat} · В ${e.carbs}</div>
-              </div>
-              <button class="del-btn" onclick="deleteEntry(${e.id})">✕</button>
-            </div>`;
-        }
-        html += `</div>`;
-      }
-      card.innerHTML = html;
+    async function aiEstimate() {
+      const text = document.getElementById("foodName").value.trim();
+      if (!text) return;
+      const res = await fetch("/api/ai/estimate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text })
+      });
+      const data = await res.json();
+      document.getElementById("kcalInp").value = data.calories || "";
+      document.getElementById("pInp").value = data.protein || "";
+      document.getElementById("fInp").value = data.fat || "";
+      document.getElementById("cInp").value = data.carbs || "";
+      const adv = document.getElementById("adviceBox");
+      if (data.advice) { adv.textContent = "💡 " + data.advice; adv.style.display = "block"; }
     }
 
-    window.deleteEntry = async (id) => {
+    async function addFood() {
+      const title = document.getElementById("foodName").value.trim();
+      if (!title) return;
+      await fetch("/api/food", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: userId,
+          title,
+          grams: 100,
+          calories: Number(document.getElementById("kcalInp").value || 0),
+          protein: Number(document.getElementById("pInp").value || 0),
+          fat: Number(document.getElementById("fInp").value || 0),
+          carbs: Number(document.getElementById("cInp").value || 0),
+        })
+      });
+      document.getElementById("foodName").value = "";
+      loadState();
+    }
+
+    async function delEntry(id) {
       await fetch(`/api/food/${id}?user_id=${userId}`, { method: "DELETE" });
       loadState();
-    };
-
-    // Перемикання днів
-    $("prevDayBtn").onclick = () => { currentDate.setDate(currentDate.getDate() - 1); loadState(); };
-    $("nextDayBtn").onclick = () => { currentDate.setDate(currentDate.getDate() + 1); loadState(); };
-
-    // Вкладки прийомів їжі
-    document.querySelectorAll(".tab").forEach((btn) => {
-      btn.onclick = () => {
-        document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        currentMeal = btn.dataset.meal;
-      };
-    });
-
-    // Автопідказки страв по перших літерах
-    let searchTimer = null;
-    $("foodTitle").addEventListener("input", (e) => {
-      selectedBase100 = null;
-      const q = e.target.value.trim();
-      clearTimeout(searchTimer);
-      if (!q) { $("suggestionsBox").style.display = "none"; return; }
-      searchTimer = setTimeout(async () => {
-        const res = await fetch(`/api/foods/search?q=${encodeURIComponent(q)}`);
-        const data = await res.json();
-        const box = $("suggestionsBox");
-        if (!data.items || !data.items.length) { box.style.display = "none"; return; }
-        box.innerHTML = data.items.map((item, idx) => `
-          <div class="suggest-item" data-idx="${idx}">
-            <span>${item.title}</span>
-            <span class="suggest-kcal">${item.calories} ккал / 100г</span>
-          </div>`).join("");
-        box.style.display = "block";
-        box.querySelectorAll(".suggest-item").forEach((el) => {
-          el.onclick = () => {
-            const picked = data.items[parseInt(el.dataset.idx, 10)];
-            $("foodTitle").value = picked.title;
-            selectedBase100 = picked;
-            applyBaseMacros();
-            box.style.display = "none";
-          };
-        });
-      }, 150);
-    });
-
-    $("foodGrams").addEventListener("input", applyBaseMacros);
-
-    // Пошук по штрих-коду (OpenFoodFacts)
-    $("barcodeBtn").onclick = async () => {
-      const code = $("barcodeInput").value.trim();
-      if (!code) return;
-      setStatus("Шукаємо продукт...");
-      const res = await fetch(`/api/foods/barcode/${encodeURIComponent(code)}`);
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        setStatus(err.detail || "Продукт не знайдено", true);
-        return;
-      }
-      const p = await res.json();
-      $("foodTitle").value = p.title;
-      selectedBase100 = p;
-      applyBaseMacros();
-      setStatus("Знайдено по штрих-коду!");
-    };
-
-    // Додавання запису
-    $("addFoodBtn").onclick = async () => {
-      const title = $("foodTitle").value.trim();
-      if (!title) { setStatus("Введіть назву страви", true); return; }
-      const body = {
-        user_id: userId,
-        title,
-        meal_type: currentMeal,
-        log_date: fmtDate(currentDate),
-        grams: parseFloat($("foodGrams").value) || 100,
-        calories: parseFloat($("foodKcal").value) || 0,
-        protein: parseFloat($("foodP").value) || 0,
-        fat: parseFloat($("foodF").value) || 0,
-        carbs: parseFloat($("foodC").value) || 0,
-        sugar: selectedBase100 ? (selectedBase100.sugar || 0) * ((parseFloat($("foodGrams").value) || 100) / 100) : 0,
-        sodium: selectedBase100 ? (selectedBase100.sodium || 0) * ((parseFloat($("foodGrams").value) || 100) / 100) : 0,
-        calcium: selectedBase100 ? (selectedBase100.calcium || 0) * ((parseFloat($("foodGrams").value) || 100) / 100) : 0,
-        magnesium: selectedBase100 ? (selectedBase100.magnesium || 0) * ((parseFloat($("foodGrams").value) || 100) / 100) : 0,
-      };
-      const res = await fetch("/api/food", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      if (!res.ok) { setStatus("Помилка збереження", true); return; }
-      $("foodTitle").value = ""; $("foodKcal").value = ""; $("foodP").value = ""; $("foodF").value = ""; $("foodC").value = "";
-      $("suggestionsBox").style.display = "none";
-      selectedBase100 = null;
-      setStatus("Збережено!");
-      loadState();
-    };
-
-    // Вода і ціль
-    $("addWaterBtn").onclick = async () => {
-      await fetch("/api/water", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: userId, ml: 250, log_date: fmtDate(currentDate) }) });
-      loadState();
-    };
-    $("saveGoalBtn").onclick = async () => {
-      const g = parseInt($("goalInput").value, 10);
-      if (!g) return;
-      await fetch("/api/goal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: userId, daily_goal: g }) });
-      $("goalInput").value = "";
-      setStatus("Ціль оновлено!");
-      loadState();
-    };
-
-    // Оплата Stars
-    async function buyPlan(plan) {
-      const res = await fetch("/api/payments/create-invoice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: userId, plan }) });
-      const data = await res.json();
-      if (data.invoice_link && tg?.openInvoice) { tg.openInvoice(data.invoice_link, () => loadState()); }
-      else if (data.invoice_link) { window.open(data.invoice_link, "_blank"); }
     }
-    $("buyMonthBtn").onclick = () => buyPlan("month");
-    $("buyYearBtn").onclick = () => buyPlan("year");
+
+    async function addWater(ml) {
+      await fetch("/api/water", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: userId, ml })
+      });
+      loadState();
+    }
+
+    function enableReminder() {
+      if (reminderTimer) clearInterval(reminderTimer);
+      reminderTimer = setInterval(() => {
+        const msg = "Час випити склянку води або записати прийом їжі в CaloLaba.";
+        if (tg?.showAlert) tg.showAlert(msg); else alert(msg);
+      }, 2 * 60 * 60 * 1000);
+      const okMsg = "Нагадування увімкнено (кожні 2 години).";
+      if (tg?.showAlert) tg.showAlert(okMsg); else alert(okMsg);
+    }
 
     loadState();
   </script>
