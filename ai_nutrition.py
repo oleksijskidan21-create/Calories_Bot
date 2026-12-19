@@ -3,6 +3,7 @@ import json
 import os
 import re
 import httpx
+
 try:
     from database import estimate_macros_fallback
 except ImportError:
@@ -20,12 +21,18 @@ except ImportError:
             "advice": "Додано з базовою оцінкою (AI недоступний).",
         }
 
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip()
+
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip()
 
 SYSTEM_PROMPT = (
-    "Ти нутриціолог. Поверни ТІЛЬКИ валідний JSON без markdown: "
-    '{"title":"...","grams":100,"calories":0,"protein":0,"fat":0,"carbs":0,"sugar":0,"sodium":0,"calcium":0,"magnesium":0,"advice":"коротка порада 1 речення"}'
+    "Ти нутриціолог. Поверни ТІЛЬКИ валідний JSON без markdown і пояснень: "
+    '{"title":"...","grams":100,"calories":0,"protein":0,"fat":0,"carbs":0,"fiber":0,"sugar":0,"salt":0,"advice":"коротка порада 1 речення"}'
 )
 
 
@@ -40,68 +47,144 @@ def _extract_json(raw: str) -> dict | None:
         return None
 
 
-async def analyze_food_text_ai(text: str) -> dict:
-    if not OPENAI_API_KEY:
-        res = estimate_macros_fallback(text)
-        res["advice"] = "Додайте овочі або білок для балансу раціону."
-        return res
+async def _call_gemini(parts: list[dict], timeout: float = 20.0) -> dict | None:
+    if not GEMINI_API_KEY:
+        return None
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+    payload = {
+        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+        "contents": [{"parts": parts}],
+        "generationConfig": {
+            "temperature": 0.2,
+            "responseMimeType": "application/json",
+        },
+    }
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            r = await client.post(url, json=payload)
+            if r.status_code != 200:
+                print(f"GEMINI HTTP {r.status_code}: {r.text[:300]}", flush=True)
+                return None
+            data = r.json()
+            text = data["candidates"][0]["content"]["parts"][0]["text"]
+            return _extract_json(text)
+    except Exception as e:
+        print("GEMINI ERROR:", repr(e), flush=True)
+        return None
+
+
+async def _call_groq_text(prompt: str, timeout: float = 15.0) -> dict | None:
+    if not GROQ_API_KEY:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            r = await client.post(
+                "https://api.groq.com/openai/v1/chat/completions",
+                headers={"Authorization": f"Bearer {GROQ_API_KEY}"},
+                json={
+                    "model": GROQ_MODEL,
+                    "temperature": 0.2,
+                    "messages": [
+                        {"role": "system", "content": SYSTEM_PROMPT},
+                        {"role": "user", "content": prompt},
+                    ],
+                },
+            )
+            if r.status_code != 200:
+                print(f"GROQ HTTP {r.status_code}: {r.text[:300]}", flush=True)
+                return None
+            content = r.json()["choices"][0]["message"]["content"]
+            return _extract_json(content)
+    except Exception as e:
+        print("GROQ ERROR:", repr(e), flush=True)
+        return None
+
+
+async def _call_openai(messages: list[dict], timeout: float = 20.0) -> dict | None:
+    if not OPENAI_API_KEY:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
             r = await client.post(
                 "https://api.openai.com/v1/chat/completions",
                 headers={"Authorization": f"Bearer {OPENAI_API_KEY}"},
                 json={
                     "model": OPENAI_MODEL,
                     "temperature": 0.2,
-                    "messages": [
-                        {"role": "system", "content": SYSTEM_PROMPT},
-                        {"role": "user", "content": f"Оціни КБЖУ: {text}"},
-                    ],
+                    "messages": messages,
                 },
             )
+            if r.status_code != 200:
+                print(f"OPENAI HTTP {r.status_code}: {r.text[:300]}", flush=True)
+                return None
             content = r.json()["choices"][0]["message"]["content"]
-            parsed = _extract_json(content)
-            if parsed:
-                return parsed
-    except Exception:
-        pass
+            return _extract_json(content)
+    except Exception as e:
+        print("OPENAI ERROR:", repr(e), flush=True)
+        return None
+
+
+async def analyze_food_text_ai(text: str) -> dict:
+    prompt = f"Оціни КБЖУ, клітковину (fiber), цукор (sugar) і сіль (salt) для: {text}"
+
+    # 1. Gemini (из Railway)
+    parsed = await _call_gemini([{"text": prompt}], timeout=15.0)
+    if parsed:
+        return parsed
+
+    # 2. Groq (резерв, из Railway)
+    parsed = await _call_groq_text(prompt, timeout=15.0)
+    if parsed:
+        return parsed
+
+    # 3. OpenAI (если когда-нибудь добавишь ключ)
+    parsed = await _call_openai(
+        [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": prompt},
+        ],
+        timeout=15.0,
+    )
+    if parsed:
+        return parsed
+
     res = estimate_macros_fallback(text)
     res["advice"] = "Оцінено локально; перевірте КБЖУ за потреби."
     return res
 
 
 async def analyze_food_photo_ai(image_bytes: bytes, caption: str = "") -> dict:
-    if not OPENAI_API_KEY:
-        res = estimate_macros_fallback(caption or "Страва з фото")
-        res["advice"] = "Для точного розпізнавання фото додайте OPENAI_API_KEY у змінні середовища."
-        return res
     b64 = base64.b64encode(image_bytes).decode("utf-8")
-    try:
-        async with httpx.AsyncClient(timeout=25.0) as client:
-            r = await client.post(
-                "https://api.openai.com/v1/chat/completions",
-                headers={"Authorization": f"Bearer {OPENAI_API_KEY}"},
-                json={
-                    "model": OPENAI_MODEL,
-                    "temperature": 0.2,
-                    "messages": [
-                        {"role": "system", "content": SYSTEM_PROMPT},
-                        {
-                            "role": "user",
-                            "content": [
-                                {"type": "text", "text": f"Визнач страву та КБЖУ по фото. Коментар: {caption}"},
-                                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
-                            ],
-                        },
-                    ],
-                },
-            )
-            content = r.json()["choices"][0]["message"]["content"]
-            parsed = _extract_json(content)
-            if parsed:
-                return parsed
-    except Exception:
-        pass
+    prompt = f"Визнач страву та КБЖУ, клітковину (fiber), цукор (sugar) і сіль (salt) по фото. Коментар: {caption}"
+
+    # 1. Gemini Vision (из Railway)
+    parsed = await _call_gemini(
+        [
+            {"text": prompt},
+            {"inline_data": {"mime_type": "image/jpeg", "data": b64}},
+        ],
+        timeout=25.0,
+    )
+    if parsed:
+        return parsed
+
+    # 2. OpenAI Vision (резерв)
+    parsed = await _call_openai(
+        [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+                ],
+            },
+        ],
+        timeout=25.0,
+    )
+    if parsed:
+        return parsed
+
     res = estimate_macros_fallback(caption or "Страва з фото")
     res["advice"] = "Не вдалося розпізнати фото через AI, додано приблизну оцінку."
     return res
