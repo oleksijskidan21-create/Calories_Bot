@@ -192,7 +192,7 @@ class MetricsReq(BaseModel):
     arm: Optional[float] = None
 
 
-async def _fetch_openfoodfacts(query: str) -> list[dict]:
+async def _fetch_openfoodfacts(query: str, country: str = "ua") -> list[dict]:
     q = (query or "").strip()
     if len(q) < 2:
         return []
@@ -208,14 +208,14 @@ async def _fetch_openfoodfacts(query: str) -> list[dict]:
                     products = []
             else:
                 resp = await client.get(
-                    "https://ua.openfoodfacts.org/cgi/search.pl",
+                    f"https://{country if country != 'world' else 'world'}.openfoodfacts.org/cgi/search.pl",
                     params={
                         "search_terms": q,
                         "search_simple": 1,
                         "action": "process",
                         "json": 1,
                         "page_size": 25,
-                        "lc": "uk",
+                        "lc": "uk" if country == "ua" else ("pl" if country == "pl" else ("de" if country == "de" else "en")),
                     },
                 )
                 products = resp.json().get("products", []) if resp.status_code == 200 else []
@@ -256,7 +256,7 @@ async def index():
 
 
 @app.get("/api/foods/search")
-async def api_search_foods(q: str = "", category: str = "all"):
+async def api_search_foods(q: str = "", category: str = "all", country: str = "ua"):
     items = await search_foods_db(q, category, limit=40)
     ql = q.strip().lower()
     existing_names = {x["name"].lower() for x in items}
@@ -266,7 +266,7 @@ async def api_search_foods(q: str = "", category: str = "all"):
                 items.append({**s, "source": "seed"})
                 existing_names.add(s["name"].lower())
     if ql and len(items) < 15:
-        off_items = await _fetch_openfoodfacts(q)
+        off_items = await _fetch_openfoodfacts(q, country)
         for o in off_items:
             if o["name"].lower() not in existing_names:
                 items.append(o)
@@ -312,6 +312,21 @@ async def api_activity_ai_lookup(req: ActivityAiReq):
     weight = float(metrics[-1]["weight"]) if (metrics and metrics[-1].get("weight")) else 85.0
     res = await analyze_activity_ai(req.title, req.minutes, weight)
     return {"ok": True, "item": res}
+
+
+
+class ProfileReq(BaseModel):
+    user_id: int = 1001
+    country: str = "ua"
+    goal: str = "deficit"
+
+
+@app.post("/api/profile")
+async def api_save_profile(req: ProfileReq):
+    prof = USER_PROFILE_STORE.setdefault(req.user_id, {})
+    prof["country"] = req.country
+    prof["goal"] = req.goal
+    return {"status": "ok", "profile": prof}
 
 
 @app.get("/api/metrics")

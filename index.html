@@ -698,6 +698,7 @@
       pointer-events: none;
     }
     .toast.show { transform: translateX(-50%) translateY(0); }
+      #barcodeReader video { width: 100% !important; height: auto !important; filter: none !important; -webkit-filter: none !important; object-fit: cover; border-radius: 12px; }
   </style>
 </head>
 <body>
@@ -863,8 +864,8 @@
         <div><div class="set-title">📏 Мої дані</div><div class="set-sub">Вага, окружності, жири %, м'язи %</div></div>
         <span>›</span>
       </div>
-      <div class="set-item" onclick="alert('Країна бази продуктів: Україна (Open Food Facts + локальний каталог + AI)')">
-        <div><div class="set-title">📍 Країна бази продуктів</div><div class="set-sub">Україна</div></div>
+      <div class="set-item" onclick="openCountryModal()">
+        <div><div class="set-title">📍 Країна бази продуктів</div><div class="set-sub" id="countryLabel">Україна</div></div>
         <span>›</span>
       </div>
       <div class="set-item" onclick="switchPage('db')">
@@ -975,6 +976,48 @@
     </div>
   </div>
 
+  
+  <!-- Bulk Move / Copy Modal -->
+  <div class="modal-bg" id="bulkTargetModal" onclick="if(event.target===this)closeModal('bulkTargetModal')">
+    <div class="modal">
+      <h3 id="bulkTargetTitle">Перемістити страву</h3>
+      <div class="field">
+        <label>Дата</label>
+        <input type="date" id="bulkTargetDate" />
+      </div>
+      <div class="field">
+        <label>Прийом їжі</label>
+        <select id="bulkTargetMeal">
+          <option value="breakfast">Сніданок</option>
+          <option value="snack1">Перекус</option>
+          <option value="lunch">Обід</option>
+          <option value="snack2">Другий перекус</option>
+          <option value="dinner">Вечеря</option>
+          <option value="snack3">Третій перекус</option>
+        </select>
+      </div>
+      <button class="btn-primary" onclick="confirmBulkTarget()">Підтвердити</button>
+    </div>
+  </div>
+
+  
+  <!-- Country Modal -->
+  <div class="modal-bg" id="countryModal" onclick="if(event.target===this)closeModal('countryModal')">
+    <div class="modal">
+      <h3>📍 Країна бази продуктів</h3>
+      <div class="field">
+        <select id="countrySelect">
+          <option value="ua">🇺🇦 Україна</option>
+          <option value="pl">🇵🇱 Польща</option>
+          <option value="de">🇩🇪 Німеччина</option>
+          <option value="us">🇺🇸 США</option>
+          <option value="world">🌍 Увесь світ</option>
+        </select>
+      </div>
+      <button class="btn-primary" onclick="saveCountry()">Зберегти країну</button>
+    </div>
+  </div>
+
   <!-- PRO Modal -->
   <div class="modal-bg" id="proModal" onclick="if(event.target===this)closeModal('proModal')">
     <div class="modal">
@@ -1077,9 +1120,10 @@
     function renderAll() {
       const { user, totals, meals } = dayData;
       const eaten = Math.round(totals.kcal);
-      const goal = Math.round(user.daily_kcal_goal || 2150);
+      const baseGoal = Math.round(user.daily_kcal_goal || 2150);
+      const goal = baseGoal + Math.round(totals.activity_kcal || 0);
       const act = Math.round(totals.activity_kcal || 0);
-      const remain = Math.max(0, goal - eaten + act);
+      const remain = Math.max(0, goal - eaten);
       const pct = goal ? Math.round((eaten / goal) * 100) : 0;
 
       document.getElementById("eatenVal").textContent = `${eaten} ккал`;
@@ -1247,18 +1291,12 @@
           body: JSON.stringify({ user_id: userId, entry_ids: ids })
         });
         showToast("Видалено 🗑");
-      } else if (action === "move") {
-        await fetch("/api/food/bulk/move", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ user_id: userId, entry_ids: ids, target_meal_type: "dinner" })
-        });
-        showToast("Переміщено у вечерю ➜");
-      } else if (action === "copy") {
-        await fetch("/api/food/bulk/copy", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ user_id: userId, entry_ids: ids, target_meal_type: "breakfast", target_date: dp.value })
-        });
-        showToast("Скопійовано 📋");
+      } else if (action === "move" || action === "copy") {
+        window._pendingBulkAction = action;
+        document.getElementById("bulkTargetTitle").textContent = action === "move" ? "➜ Куди перемістити?" : "📋 Куди скопіювати?";
+        document.getElementById("bulkTargetDate").value = dp.value;
+        openModal("bulkTargetModal");
+        return;
       } else if (action === "save-dishes") {
         await fetch("/api/food/bulk/save-dishes", {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -1293,7 +1331,7 @@
       const box = document.getElementById("catalogResults");
       const aiBtn = document.getElementById("aiLookupBtn");
       box.innerHTML = "<div style='color:var(--muted);font-size:13px;padding:8px 0;'>Пошук...</div>";
-      const res = await fetch(`/api/foods/search?q=${encodeURIComponent(q)}&category=${encodeURIComponent(activeSearchTab)}`);
+      const res = await fetch(`/api/foods/search?q=${encodeURIComponent(q)}&category=${encodeURIComponent(activeSearchTab)}&country=${encodeURIComponent(foodCountry)}`);
       const data = await res.json();
       lastCatalogItems = data.items || [];
       aiBtn.style.display = q.length >= 2 ? "block" : "none";
@@ -1408,7 +1446,7 @@
 
     async function fetchDbList() {
       const q = (document.getElementById("dbSearchInput").value || "").trim();
-      const res = await fetch(`/api/foods/search?q=${encodeURIComponent(q)}&category=${encodeURIComponent(activeDbTab)}`);
+      const res = await fetch(`/api/foods/search?q=${encodeURIComponent(q)}&category=${encodeURIComponent(activeDbTab)}&country=${encodeURIComponent(foodCountry)}`);
       const data = await res.json();
       lastDbItems = data.items || [];
       const box = document.getElementById("dbResultsList");
@@ -1662,6 +1700,44 @@
         document.getElementById("actKcal").value = data.item.kcal_burned;
         showToast(`✨ AI: ${data.item.kcal_burned} ккал`);
       }
+    }
+
+    
+    let foodCountry = localStorage.getItem("calolaba_country") || "ua";
+    const COUNTRY_NAMES = { ua: "Україна", pl: "Польща", de: "Німеччина", us: "США", world: "Увесь світ" };
+    const cl = document.getElementById("countryLabel");
+    if (cl) cl.textContent = COUNTRY_NAMES[foodCountry] || "Україна";
+
+    function openCountryModal() {
+      document.getElementById("countrySelect").value = foodCountry;
+      openModal("countryModal");
+    }
+
+    async function saveCountry() {
+      foodCountry = document.getElementById("countrySelect").value;
+      localStorage.setItem("calolaba_country", foodCountry);
+      document.getElementById("countryLabel").textContent = COUNTRY_NAMES[foodCountry] || "Україна";
+      await fetch("/api/profile", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: userId, country: foodCountry })
+      });
+      closeModal("countryModal");
+      showToast(`База: ${COUNTRY_NAMES[foodCountry]}`);
+    }
+
+    async function confirmBulkTarget() {
+      const ids = Array.from(selectedIds);
+      const act = window._pendingBulkAction;
+      const target_date = document.getElementById("bulkTargetDate").value || dp.value;
+      const target_meal_type = document.getElementById("bulkTargetMeal").value;
+      if (!ids.length || !act) return;
+      await fetch(`/api/food/bulk/${act}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: userId, entry_ids: ids, target_meal_type, target_date })
+      });
+      closeModal("bulkTargetModal");
+      showToast(act === "move" ? "Переміщено ➜" : "Скопійовано 📋");
+      loadDay();
     }
 
     loadDay();
