@@ -1051,6 +1051,16 @@
     // Надійне отримання user_id: Telegram WebApp -> URL параметр -> fallback 1001
     function resolveUserId() {
       if (tg?.initDataUnsafe?.user?.id) return Number(tg.initDataUnsafe.user.id);
+      if (tg?.initData) {
+        const p = new URLSearchParams(tg.initData);
+        const userStr = p.get("user");
+        if (userStr) {
+          try {
+            const u = JSON.parse(userStr);
+            if (u?.id) return Number(u.id);
+          } catch (e) {}
+        }
+      }
       const urlParams = new URLSearchParams(window.location.search);
       if (urlParams.get("user_id")) return Number(urlParams.get("user_id"));
       return 1001;

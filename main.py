@@ -26,6 +26,11 @@ from database import (
     add_activity,
     add_water,
     set_user_pro,
+    save_user_metrics,
+    get_user_metrics,
+    delete_user_metrics,
+    save_user_profile,
+    get_user_profile,
 )
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
@@ -44,20 +49,10 @@ EXTRA_SEED_FOODS = [
     {"name": "Кава американо без цукру", "category": "product", "kcal": 2, "protein": 0.1, "carbs": 0.0, "fat": 0.0, "fiber": 0.0, "sugar": 0.0, "salt": 0.0},
     {"name": "Кава лате на молоці", "category": "product", "kcal": 48, "protein": 2.4, "carbs": 4.2, "fat": 2.4, "fiber": 0.0, "sugar": 4.0, "salt": 0.08},
     {"name": "Капучино без цукру", "category": "product", "kcal": 42, "protein": 2.2, "carbs": 3.5, "fat": 2.1, "fiber": 0.0, "sugar": 3.2, "salt": 0.07},
-    {"name": "Вода з лимоном", "category": "product", "kcal": 3, "protein": 0.0, "carbs": 0.8, "fat": 0.0, "fiber": 0.1, "sugar": 0.2, "salt": 0.0},
-    {"name": "Узвар без цукру", "category": "product", "kcal": 18, "protein": 0.2, "carbs": 4.3, "fat": 0.0, "fiber": 0.3, "sugar": 3.5, "salt": 0.0},
-    {"name": "Компот ягідний", "category": "product", "kcal": 35, "protein": 0.1, "carbs": 8.6, "fat": 0.0, "fiber": 0.2, "sugar": 7.8, "salt": 0.0},
     {"name": "Яблуко чемпіон", "category": "product", "kcal": 47, "protein": 0.4, "carbs": 11.8, "fat": 0.4, "fiber": 2.0, "sugar": 9.8, "salt": 0.0},
     {"name": "Яблуко Голден", "category": "product", "kcal": 66, "protein": 0.3, "carbs": 15.0, "fat": 0.2, "fiber": 2.4, "sugar": 10.5, "salt": 0.0},
-    {"name": "Яблуко Гала", "category": "product", "kcal": 54, "protein": 0.3, "carbs": 13.0, "fat": 0.2, "fiber": 2.2, "sugar": 10.0, "salt": 0.0},
-    {"name": "Мандарин клементина", "category": "product", "kcal": 38, "protein": 0.8, "carbs": 7.5, "fat": 0.2, "fiber": 1.7, "sugar": 6.8, "salt": 0.0},
     {"name": "Банан", "category": "product", "kcal": 89, "protein": 1.1, "carbs": 22.8, "fat": 0.3, "fiber": 2.6, "sugar": 12.2, "salt": 0.0},
-    {"name": "Волоські горіхи", "category": "product", "kcal": 718, "protein": 15.2, "carbs": 13.7, "fat": 65.2, "fiber": 6.7, "sugar": 2.6, "salt": 0.01},
     {"name": "Авокадо", "category": "product", "kcal": 160, "protein": 2.0, "carbs": 8.5, "fat": 14.7, "fiber": 6.7, "sugar": 0.7, "salt": 0.02},
-    {"name": "Цукерки Метеорит арахісовий з карамеллю", "category": "product", "kcal": 557, "protein": 12.0, "carbs": 47.0, "fat": 35.0, "fiber": 3.5, "sugar": 38.0, "salt": 0.15},
-    {"name": "Пташине молоко з ванільно-вершковим смаком", "category": "product", "kcal": 363, "protein": 2.8, "carbs": 57.0, "fat": 14.0, "fiber": 0.5, "sugar": 48.0, "salt": 0.1},
-    {"name": "Шоколад молочний з кремовою начинкою", "category": "product", "kcal": 484, "protein": 6.5, "carbs": 56.0, "fat": 26.0, "fiber": 2.0, "sugar": 50.0, "salt": 0.2},
-    {"name": "Зефір біло-рожевий", "category": "product", "kcal": 326, "protein": 0.8, "carbs": 79.8, "fat": 0.1, "fiber": 1.0, "sugar": 68.0, "salt": 0.05},
     {"name": "Куряче філе відварене", "category": "product", "kcal": 137, "protein": 29.8, "carbs": 0.0, "fat": 1.8, "fiber": 0.0, "sugar": 0.0, "salt": 0.2},
     {"name": "Яйце куряче варене", "category": "product", "kcal": 155, "protein": 12.6, "carbs": 1.1, "fat": 10.6, "fiber": 0.0, "sugar": 0.6, "salt": 0.35},
     {"name": "Сир кисломолочний 5%", "category": "product", "kcal": 121, "protein": 17.2, "carbs": 1.8, "fat": 5.0, "fiber": 0.0, "sugar": 1.8, "salt": 0.1},
@@ -65,28 +60,11 @@ EXTRA_SEED_FOODS = [
     {"name": "Рис басматі варений", "category": "product", "kcal": 121, "protein": 3.5, "carbs": 25.2, "fat": 0.4, "fiber": 0.4, "sugar": 0.1, "salt": 0.0},
     {"name": "Вівсянка на воді", "category": "product", "kcal": 88, "protein": 3.0, "carbs": 15.0, "fat": 1.7, "fiber": 2.2, "sugar": 0.5, "salt": 0.01},
     {"name": "Хліб цільнозерновий", "category": "product", "kcal": 247, "protein": 10.5, "carbs": 42.0, "fat": 3.4, "fiber": 6.8, "sugar": 4.0, "salt": 1.1},
-    {"name": "Сметана 15%", "category": "product", "kcal": 158, "protein": 2.6, "carbs": 3.6, "fat": 15.0, "fiber": 0.0, "sugar": 3.6, "salt": 0.1},
-    {"name": "Йогурт грецький 2%", "category": "product", "kcal": 73, "protein": 9.5, "carbs": 3.8, "fat": 2.0, "fiber": 0.0, "sugar": 3.6, "salt": 0.1},
-    {"name": "Курячі стегенця з імбиром та апельсином", "category": "recipe", "kcal": 157, "protein": 13.0, "carbs": 3.0, "fat": 10.0, "fiber": 1.0, "sugar": 2.0, "salt": 0.6},
-    {"name": "Курячі гомілки медово-гірчичні", "category": "recipe", "kcal": 185, "protein": 15.0, "carbs": 3.0, "fat": 16.0, "fiber": 0.2, "sugar": 2.5, "salt": 0.7},
-    {"name": "Салат з мідіями та апельсинами", "category": "recipe", "kcal": 110, "protein": 6.0, "carbs": 6.0, "fat": 7.0, "fiber": 2.0, "sugar": 3.5, "salt": 0.5},
-    {"name": "Салат з гранатом та куркою", "category": "recipe", "kcal": 96, "protein": 9.0, "carbs": 8.0, "fat": 3.0, "fiber": 1.0, "sugar": 5.0, "salt": 0.4},
-    {"name": "Швидкі мариновані печериці", "category": "recipe", "kcal": 100, "protein": 4.0, "carbs": 3.0, "fat": 8.0, "fiber": 0.3, "sugar": 1.0, "salt": 0.8},
-    {"name": "Конвертики з куркою та помідором", "category": "dish", "kcal": 140, "protein": 14.5, "carbs": 9.5, "fat": 4.8, "fiber": 0.9, "sugar": 1.5, "salt": 0.6},
-    {"name": "Куряча грудка з ананасами та сиром", "category": "dish", "kcal": 100, "protein": 16.0, "carbs": 3.5, "fat": 2.4, "fiber": 0.4, "sugar": 2.8, "salt": 0.5},
-    {"name": "Курячі білкові вафлі", "category": "dish", "kcal": 99, "protein": 15.2, "carbs": 4.5, "fat": 2.1, "fiber": 0.5, "sugar": 0.8, "salt": 0.5},
-    {"name": "М'ясні бомбочки з грибами", "category": "dish", "kcal": 220, "protein": 17.5, "carbs": 4.2, "fat": 14.8, "fiber": 0.8, "sugar": 1.0, "salt": 0.8},
-    {"name": "Паштет з курячої грудки і сиру", "category": "dish", "kcal": 194, "protein": 22.0, "carbs": 1.8, "fat": 10.9, "fiber": 0.0, "sugar": 0.5, "salt": 0.7},
-    {"name": "ПП салатик з кукурудзою", "category": "dish", "kcal": 84, "protein": 7.5, "carbs": 8.2, "fat": 2.1, "fiber": 1.8, "sugar": 2.5, "salt": 0.4},
-    {"name": "Салат з ананасом та креветками", "category": "dish", "kcal": 62, "protein": 9.8, "carbs": 4.2, "fat": 0.8, "fiber": 0.6, "sugar": 3.0, "salt": 0.4},
     {"name": "Борщ український з куркою", "category": "dish", "kcal": 68, "protein": 4.5, "carbs": 6.8, "fat": 2.4, "fiber": 1.8, "sugar": 2.1, "salt": 0.6},
     {"name": "Сирники класичні", "category": "dish", "kcal": 220, "protein": 14.0, "carbs": 18.0, "fat": 10.0, "fiber": 0.6, "sugar": 8.5, "salt": 0.3},
     {"name": "Омлет із 2 яєць з молоком", "category": "dish", "kcal": 142, "protein": 10.5, "carbs": 1.8, "fat": 10.2, "fiber": 0.0, "sugar": 1.2, "salt": 0.45},
     {"name": "Салат Цезар з куркою", "category": "dish", "kcal": 158, "protein": 12.0, "carbs": 5.5, "fat": 9.8, "fiber": 1.2, "sugar": 1.1, "salt": 0.7},
 ]
-
-USER_METRICS_STORE: dict[int, list[dict]] = {}
-USER_PROFILE_STORE: dict[int, dict] = {}
 
 
 def _calc_kcal_from_weight(
@@ -108,11 +86,13 @@ def _calc_kcal_from_weight(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
-    for item in EXTRA_SEED_FOODS:
-        try:
-            await upsert_catalog_food({**item, "source": "seed"})
-        except Exception:
-            pass
+    existing = await search_foods_db("", "all", limit=1)
+    if not existing:
+        for item in EXTRA_SEED_FOODS:
+            try:
+                await upsert_catalog_food({**item, "source": "seed"})
+            except Exception:
+                pass
     yield
 
 
@@ -174,6 +154,12 @@ class AiLookupReq(BaseModel):
     query: str
 
 
+class ProfileReq(BaseModel):
+    user_id: int = 1001
+    country: str = "ua"
+    goal: str = "deficit"
+
+
 class MetricsReq(BaseModel):
     user_id: int = 1001
     log_date: Optional[str] = None
@@ -207,8 +193,9 @@ async def _fetch_openfoodfacts(query: str, country: str = "ua") -> list[dict]:
                 else:
                     products = []
             else:
+                subdomain = country if country in ("ua", "pl", "de", "us", "world") else "world"
                 resp = await client.get(
-                    f"https://{country if country != 'world' else 'world'}.openfoodfacts.org/cgi/search.pl",
+                    f"https://{subdomain}.openfoodfacts.org/cgi/search.pl",
                     params={
                         "search_terms": q,
                         "search_simple": 1,
@@ -260,11 +247,6 @@ async def api_search_foods(q: str = "", category: str = "all", country: str = "u
     items = await search_foods_db(q, category, limit=40)
     ql = q.strip().lower()
     existing_names = {x["name"].lower() for x in items}
-    for s in EXTRA_SEED_FOODS:
-        if (category == "all" or s["category"] == category) and (not ql or ql in s["name"].lower()):
-            if s["name"].lower() not in existing_names:
-                items.append({**s, "source": "seed"})
-                existing_names.add(s["name"].lower())
     if ql and len(items) < 15:
         off_items = await _fetch_openfoodfacts(q, country)
         for o in off_items:
@@ -308,46 +290,39 @@ async def api_ai_lookup(req: AiLookupReq):
 
 @app.post("/api/activity/ai-lookup")
 async def api_activity_ai_lookup(req: ActivityAiReq):
-    metrics = USER_METRICS_STORE.get(req.user_id, [])
+    metrics = await get_user_metrics(req.user_id)
     weight = float(metrics[-1]["weight"]) if (metrics and metrics[-1].get("weight")) else 85.0
     res = await analyze_activity_ai(req.title, req.minutes, weight)
     return {"ok": True, "item": res}
 
 
-
-class ProfileReq(BaseModel):
-    user_id: int = 1001
-    country: str = "ua"
-    goal: str = "deficit"
-
-
 @app.post("/api/profile")
 async def api_save_profile(req: ProfileReq):
-    prof = USER_PROFILE_STORE.setdefault(req.user_id, {})
-    prof["country"] = req.country
-    prof["goal"] = req.goal
+    await save_user_profile(req.user_id, req.country, req.goal)
+    prof = await get_user_profile(req.user_id)
     return {"status": "ok", "profile": prof}
 
 
 @app.get("/api/metrics")
 async def api_get_metrics(user_id: int = 1001):
-    items = USER_METRICS_STORE.get(user_id, [])
+    items = await get_user_metrics(user_id)
     return {"items": items}
 
 
 @app.post("/api/metrics")
 async def api_save_metrics(req: MetricsReq):
     d = req.log_date or date.today().isoformat()
-    lst = USER_METRICS_STORE.setdefault(req.user_id, [])
     row = req.model_dump()
     row["log_date"] = d
-    idx = next((i for i, x in enumerate(lst) if x.get("log_date") == d), None)
-    if idx is not None:
-        lst[idx] = row
-    else:
-        lst.append(row)
-        lst.sort(key=lambda x: x["log_date"])
-    return {"status": "ok", "items": lst}
+    await save_user_metrics(req.user_id, row)
+    items = await get_user_metrics(req.user_id)
+    return {"status": "ok", "items": items}
+
+
+@app.delete("/api/metrics")
+async def api_delete_metrics(user_id: int, log_date: str):
+    await delete_user_metrics(user_id, log_date)
+    return {"status": "ok"}
 
 
 @app.get("/api/day")
@@ -357,13 +332,13 @@ async def api_get_day(user_id: int = 1001, log_date: Optional[str] = None):
     if user_id in ADMIN_IDS:
         data["user"]["is_pro"] = True
 
-    prof = USER_PROFILE_STORE.get(user_id, {})
+    prof = await get_user_profile(user_id)
     goal = prof.get("goal", "deficit")
     height = float(prof.get("height", 175.0))
     age = int(prof.get("age", 30))
     factor = float(prof.get("activity_factor", 1.25))
 
-    metrics = USER_METRICS_STORE.get(user_id, [])
+    metrics = await get_user_metrics(user_id)
     if metrics:
         last = metrics[-1]
         prev = metrics[-2] if len(metrics) >= 2 else None
@@ -378,6 +353,7 @@ async def api_get_day(user_id: int = 1001, log_date: Optional[str] = None):
         data["user"]["weight_delta"] = 0.0
 
     data["user"]["goal_type"] = goal
+    data["user"]["country"] = prof.get("country", "ua")
     return data
 
 

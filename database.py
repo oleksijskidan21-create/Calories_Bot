@@ -1,450 +1,520 @@
 import os
-from datetime import datetime, date
-import aiosqlite
+import json
+import asyncpg
+from datetime import date
+from typing import Optional
 
-DB_PATH = os.getenv("CALOLABA_DB_PATH", "calolaba.db")
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 
-SEED_FOODS = [
-    # Страви / напівфабрикати (включно з равіолі)
-    ("Равіолі з м'ясом", "dish", None, 225, 10.5, 24.0, 9.5, 1.5, 1.2, 0.9),
-    ("Равіолі з рікотою та шпинатом", "dish", None, 205, 8.2, 26.5, 7.2, 2.0, 2.1, 0.8),
-    ("Равіолі з сиром", "dish", None, 235, 9.8, 25.0, 10.5, 1.2, 1.8, 0.9),
-    ("Равіолі з куркою", "dish", None, 210, 11.2, 23.5, 7.8, 1.4, 1.0, 0.8),
-    ("Пельмені зі свининою та яловичиною", "dish", None, 248, 11.5, 24.5, 11.5, 1.3, 1.0, 1.1),
-    ("Вареники з картоплею", "dish", None, 178, 4.8, 32.0, 3.2, 2.2, 1.5, 0.8),
-    ("Вареники з вишнею", "dish", None, 185, 4.2, 36.5, 2.1, 1.9, 12.0, 0.2),
-    ("Вареники з сиром", "dish", None, 212, 10.4, 28.0, 6.2, 1.1, 4.5, 0.5),
-    ("Борщ український з курятиною", "recipe", None, 58, 3.2, 6.5, 2.0, 1.8, 2.6, 0.9),
-    ("Борщ український пісний", "recipe", None, 42, 1.4, 6.8, 1.1, 2.0, 2.8, 0.8),
-    ("Запечені курячі крильця Барбекю", "dish", None, 199, 18.0, 5.0, 12.0, 0.4, 3.2, 1.1),
-    ("Курячі крильця у медово-соєвому соусі", "dish", None, 197, 17.0, 8.0, 11.0, 0.3, 5.4, 1.4),
-    ("Курячі білкові вафлі", "recipe", None, 99, 14.0, 4.0, 3.0, 0.8, 0.5, 0.6),
-    ("Нагетси курячі смажені", "dish", None, 268, 14.0, 18.0, 16.0, 1.0, 0.8, 1.2),
-    ("Бутерброд з яйцем", "dish", None, 226, 10.5, 21.0, 10.8, 1.2, 1.6, 0.9),
-    ("Бутерброд з ковбасою та сиром", "dish", None, 262, 11.2, 20.5, 14.8, 1.0, 1.2, 1.4),
-    ("Піца домашня", "recipe", None, 208, 9.2, 26.0, 7.5, 1.6, 2.4, 1.1),
-    ("Плов зі свининою", "recipe", None, 220, 9.5, 22.0, 10.5, 1.2, 1.5, 1.0),
-    ("Сирники зі сметаною", "dish", None, 218, 13.5, 19.0, 9.8, 0.6, 7.5, 0.4),
-    ("Омлет з сиром", "dish", None, 192, 13.8, 1.5, 14.5, 0.0, 0.8, 0.9),
-    ("Салат Цезар з куркою", "dish", None, 158, 12.5, 7.2, 8.8, 1.5, 1.8, 0.8),
-    ("Суп-пюре гарбузовий", "recipe", None, 62, 1.8, 7.5, 2.8, 1.9, 3.4, 0.6),
-
-    # М'ясо, риба, яйця
-    ("Куряче філе варене", "product", None, 165, 31.0, 0.0, 3.6, 0.0, 0.0, 0.2),
-    ("Курка запечена", "product", None, 190, 27.0, 0.0, 8.5, 0.0, 0.0, 0.3),
-    ("Індичка філе запечене", "product", None, 135, 29.0, 0.0, 1.5, 0.0, 0.0, 0.2),
-    ("Свинина тушкована", "product", None, 260, 18.0, 1.0, 20.5, 0.0, 0.5, 1.0),
-    ("Яловичина відварна", "product", None, 218, 26.0, 0.0, 12.0, 0.0, 0.0, 0.2),
-    ("Ковбаса копчена", "product", None, 420, 18.0, 0.5, 38.0, 0.0, 0.2, 3.5),
-    ("Сосиски курячі", "product", None, 215, 12.0, 2.5, 17.5, 0.0, 0.5, 1.8),
-    ("Лосось запечений", "product", None, 208, 20.0, 0.0, 13.0, 0.0, 0.0, 0.2),
-    ("Скумбрія запечена", "product", None, 205, 19.0, 0.0, 14.0, 0.0, 0.0, 0.3),
-    ("Тунець у власному соку", "product", None, 101, 23.0, 0.0, 1.0, 0.0, 0.0, 0.9),
-    ("Яйце куряче варене", "product", None, 155, 13.0, 1.1, 11.0, 0.0, 1.1, 0.3),
-    ("Яйця курячі смажені", "product", None, 196, 14.0, 1.0, 15.0, 0.0, 0.8, 0.5),
-
-    # Крупи, макарони, хліб
-    ("Гречка варена", "product", None, 110, 4.2, 21.3, 1.1, 2.7, 0.9, 0.1),
-    ("Рис білий варений", "product", None, 130, 2.7, 28.0, 0.3, 0.4, 0.1, 0.0),
-    ("Вівсянка на воді", "product", None, 88, 3.0, 15.0, 1.7, 2.5, 0.5, 0.1),
-    ("Вівсянка на молоці", "product", None, 120, 4.5, 16.5, 4.0, 2.2, 4.5, 0.1),
-    ("Макарони варені", "product", None, 131, 5.0, 25.0, 1.1, 1.8, 0.6, 0.1),
-    ("Булгур варений", "product", None, 83, 3.1, 18.6, 0.2, 4.5, 0.1, 0.0),
-    ("Кіноа варена", "product", None, 120, 4.4, 21.3, 1.9, 2.8, 0.9, 0.0),
-    ("Хліб цільнозерновий", "product", None, 247, 13.0, 41.0, 3.4, 7.0, 5.0, 1.1),
-    ("Лаваш тонкий", "product", None, 236, 7.9, 49.0, 1.0, 2.2, 1.0, 0.8),
-
-    # Молочні продукти
-    ("Сир кисломолочний 5%", "product", None, 121, 17.0, 1.8, 5.0, 0.0, 1.8, 0.1),
-    ("Сир твердий", "product", None, 350, 24.0, 1.3, 27.0, 0.0, 0.5, 1.6),
-    ("Моцарела", "product", None, 280, 22.0, 2.2, 20.0, 0.0, 1.0, 1.2),
-    ("Йогурт грецький 2%", "product", None, 73, 10.0, 3.6, 2.0, 0.0, 3.2, 0.1),
-    ("Кефір 2.5%", "product", None, 53, 2.9, 4.0, 2.5, 0.0, 4.0, 0.1),
-    ("Молоко 2.5%", "product", None, 52, 2.8, 4.7, 2.5, 0.0, 4.7, 0.1),
-    ("Сметана 15%", "product", None, 162, 2.6, 3.6, 15.0, 0.0, 3.2, 0.1),
-    ("Масло вершкове 82.5%", "product", None, 748, 0.5, 0.8, 82.5, 0.0, 0.8, 0.1),
-
-    # Овочі, фрукти, ягоди, горіхи
-    ("Картопля варена", "product", None, 82, 2.0, 18.0, 0.1, 1.8, 0.9, 0.0),
-    ("Огірок свіжий", "product", None, 15, 0.7, 3.6, 0.1, 0.5, 1.7, 0.0),
-    ("Помідор свіжий", "product", None, 18, 0.9, 3.9, 0.2, 1.2, 2.6, 0.0),
-    ("Капуста білокачанна", "product", None, 25, 1.3, 5.8, 0.1, 2.5, 3.2, 0.0),
-    ("Морква свіжа", "product", None, 41, 0.9, 9.6, 0.2, 2.8, 4.7, 0.1),
-    ("Авокадо", "product", None, 160, 2.0, 8.5, 14.7, 6.7, 0.7, 0.0),
-    ("Банан", "product", None, 89, 1.1, 22.8, 0.3, 2.6, 12.2, 0.0),
-    ("Яблуко", "product", None, 52, 0.3, 14.0, 0.2, 2.4, 10.4, 0.0),
-    ("Шовковиця свіжа", "product", None, 43, 1.4, 9.8, 0.4, 1.7, 8.1, 0.0),
-    ("Волоські горіхи", "product", None, 654, 15.0, 14.0, 65.0, 6.7, 2.6, 0.0),
-    ("Мигдаль", "product", None, 579, 21.0, 22.0, 50.0, 12.5, 4.4, 0.0),
-
-    # Солодощі та напої
-    ("Шоколад чорний 70%", "product", None, 560, 7.8, 33.0, 40.0, 10.0, 28.0, 0.1),
-    ("Шоколад молочний", "product", None, 535, 7.6, 59.0, 30.0, 3.4, 51.0, 0.2),
-    ("Мед натуральний", "product", None, 304, 0.3, 82.4, 0.0, 0.2, 82.1, 0.0),
-    ("Імбирний чай з лимоном і медом", "dish", None, 20, 0.1, 5.0, 0.0, 0.1, 4.8, 0.0),
-    ("Кава Американо без цукру", "product", None, 2, 0.1, 0.2, 0.0, 0.0, 0.0, 0.0),
-    ("Капучино з молоком", "dish", None, 48, 2.4, 3.8, 2.5, 0.0, 3.5, 0.1),
-]
+_pool: Optional[asyncpg.Pool] = None
 
 
-async def init_db() -> None:
-    async with aiosqlite.connect(DB_PATH) as db:
-        await db.executescript(
-            """
+async def get_pool() -> asyncpg.Pool:
+    global _pool
+    if _pool is None:
+        if not DATABASE_URL:
+            raise RuntimeError("DATABASE_URL environment variable is not set!")
+        _pool = await asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=5)
+    return _pool
+
+
+async def init_db():
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        await conn.execute("""
             CREATE TABLE IF NOT EXISTS users (
-                user_id INTEGER PRIMARY KEY,
-                daily_kcal_goal REAL DEFAULT 2150,
-                protein_goal REAL DEFAULT 148,
-                carbs_goal REAL DEFAULT 228,
-                fat_goal REAL DEFAULT 66.9,
-                fiber_goal REAL DEFAULT 27.5,
-                sugar_goal REAL DEFAULT 50,
-                salt_goal REAL DEFAULT 5,
-                water_goal_ml INTEGER DEFAULT 2000,
-                is_pro INTEGER DEFAULT 0,
-                streak_days INTEGER DEFAULT 1,
-                last_active_date TEXT DEFAULT ''
+                user_id BIGINT PRIMARY KEY,
+                is_pro BOOLEAN DEFAULT FALSE,
+                daily_kcal_goal DOUBLE PRECISION DEFAULT 2150,
+                protein_goal DOUBLE PRECISION DEFAULT 140,
+                carbs_goal DOUBLE PRECISION DEFAULT 220,
+                fat_goal DOUBLE PRECISION DEFAULT 70,
+                fiber_goal DOUBLE PRECISION DEFAULT 28,
+                sugar_goal DOUBLE PRECISION DEFAULT 50,
+                salt_goal DOUBLE PRECISION DEFAULT 5,
+                water_goal_ml INT DEFAULT 2000,
+                streak_days INT DEFAULT 1,
+                created_at TIMESTAMP DEFAULT NOW()
             );
 
-            CREATE TABLE IF NOT EXISTS foods_catalog (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL UNIQUE,
-                category TEXT DEFAULT 'product', -- product, dish, recipe
-                barcode TEXT DEFAULT NULL,
-                kcal REAL DEFAULT 0,
-                protein REAL DEFAULT 0,
-                carbs REAL DEFAULT 0,
-                fat REAL DEFAULT 0,
-                fiber REAL DEFAULT 0,
-                sugar REAL DEFAULT 0,
-                salt REAL DEFAULT 0,
-                source TEXT DEFAULT 'local' -- local, off
+            CREATE TABLE IF NOT EXISTS food_catalog (
+                id SERIAL PRIMARY KEY,
+                name TEXT UNIQUE NOT NULL,
+                category VARCHAR(32) DEFAULT 'product',
+                barcode VARCHAR(64),
+                kcal DOUBLE PRECISION DEFAULT 0,
+                protein DOUBLE PRECISION DEFAULT 0,
+                carbs DOUBLE PRECISION DEFAULT 0,
+                fat DOUBLE PRECISION DEFAULT 0,
+                fiber DOUBLE PRECISION DEFAULT 0,
+                sugar DOUBLE PRECISION DEFAULT 0,
+                salt DOUBLE PRECISION DEFAULT 0,
+                source VARCHAR(32) DEFAULT 'manual'
             );
 
             CREATE TABLE IF NOT EXISTS food_entries (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                log_date TEXT NOT NULL,
-                meal_type TEXT NOT NULL, -- breakfast, snack1, lunch, snack2, dinner, snack3
+                id SERIAL PRIMARY KEY,
+                user_id BIGINT NOT NULL,
+                log_date VARCHAR(10) NOT NULL,
+                meal_type VARCHAR(32) NOT NULL,
                 name TEXT NOT NULL,
-                portion_label TEXT DEFAULT '100 г',
-                grams REAL DEFAULT 100,
-                kcal REAL DEFAULT 0,
-                protein REAL DEFAULT 0,
-                carbs REAL DEFAULT 0,
-                fat REAL DEFAULT 0,
-                fiber REAL DEFAULT 0,
-                sugar REAL DEFAULT 0,
-                salt REAL DEFAULT 0,
-                source TEXT DEFAULT 'manual',
-                created_at TEXT NOT NULL
+                portion_label VARCHAR(64) DEFAULT '100 г',
+                grams DOUBLE PRECISION DEFAULT 100,
+                kcal DOUBLE PRECISION DEFAULT 0,
+                protein DOUBLE PRECISION DEFAULT 0,
+                carbs DOUBLE PRECISION DEFAULT 0,
+                fat DOUBLE PRECISION DEFAULT 0,
+                fiber DOUBLE PRECISION DEFAULT 0,
+                sugar DOUBLE PRECISION DEFAULT 0,
+                salt DOUBLE PRECISION DEFAULT 0,
+                source VARCHAR(32) DEFAULT 'manual',
+                created_at TIMESTAMP DEFAULT NOW()
             );
 
-            CREATE TABLE IF NOT EXISTS my_dishes (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                name TEXT NOT NULL,
-                portion_label TEXT DEFAULT '100 г',
-                grams REAL DEFAULT 100,
-                kcal REAL DEFAULT 0,
-                protein REAL DEFAULT 0,
-                carbs REAL DEFAULT 0,
-                fat REAL DEFAULT 0,
-                fiber REAL DEFAULT 0,
-                sugar REAL DEFAULT 0,
-                salt REAL DEFAULT 0
-            );
-
-            CREATE TABLE IF NOT EXISTS activity_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                log_date TEXT NOT NULL,
+            CREATE TABLE IF NOT EXISTS activities (
+                id SERIAL PRIMARY KEY,
+                user_id BIGINT NOT NULL,
+                log_date VARCHAR(10) NOT NULL,
                 title TEXT NOT NULL,
-                minutes INTEGER DEFAULT 30,
-                kcal_burned REAL DEFAULT 0,
-                created_at TEXT NOT NULL
+                minutes INT DEFAULT 30,
+                kcal_burned DOUBLE PRECISION DEFAULT 0,
+                created_at TIMESTAMP DEFAULT NOW()
             );
 
             CREATE TABLE IF NOT EXISTS water_logs (
-                user_id INTEGER NOT NULL,
-                log_date TEXT NOT NULL,
-                amount_ml INTEGER DEFAULT 0,
+                user_id BIGINT NOT NULL,
+                log_date VARCHAR(10) NOT NULL,
+                water_ml INT DEFAULT 0,
                 PRIMARY KEY (user_id, log_date)
             );
+
+            CREATE TABLE IF NOT EXISTS user_metrics (
+                id SERIAL PRIMARY KEY,
+                user_id BIGINT NOT NULL,
+                log_date VARCHAR(10) NOT NULL,
+                weight DOUBLE PRECISION,
+                chest DOUBLE PRECISION,
+                waist DOUBLE PRECISION,
+                hips DOUBLE PRECISION,
+                fat_pct DOUBLE PRECISION,
+                neck DOUBLE PRECISION,
+                belly DOUBLE PRECISION,
+                visceral_fat DOUBLE PRECISION,
+                muscle_pct DOUBLE PRECISION,
+                water_pct DOUBLE PRECISION,
+                thigh DOUBLE PRECISION,
+                calf DOUBLE PRECISION,
+                arm DOUBLE PRECISION,
+                UNIQUE (user_id, log_date)
+            );
+
+            CREATE TABLE IF NOT EXISTS user_profiles (
+                user_id BIGINT PRIMARY KEY,
+                country VARCHAR(10) DEFAULT 'ua',
+                goal VARCHAR(20) DEFAULT 'deficit',
+                height DOUBLE PRECISION DEFAULT 175.0,
+                age INT DEFAULT 30,
+                activity_factor DOUBLE PRECISION DEFAULT 1.25
+            );
+        """)
+
+
+async def ensure_user(user_id: int):
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            "INSERT INTO users (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING",
+            user_id,
+        )
+
+
+async def set_user_pro(user_id: int, enable: bool = True):
+    await ensure_user(user_id)
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            "UPDATE users SET is_pro = $2 WHERE user_id = $1",
+            user_id,
+            enable,
+        )
+
+
+async def upsert_catalog_food(item: dict):
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
             """
+            INSERT INTO food_catalog (name, category, barcode, kcal, protein, carbs, fat, fiber, sugar, salt, source)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            ON CONFLICT (name) DO UPDATE SET
+                kcal = EXCLUDED.kcal,
+                protein = EXCLUDED.protein,
+                carbs = EXCLUDED.carbs,
+                fat = EXCLUDED.fat,
+                fiber = EXCLUDED.fiber,
+                sugar = EXCLUDED.sugar,
+                salt = EXCLUDED.salt,
+                barcode = COALESCE(EXCLUDED.barcode, food_catalog.barcode)
+            """,
+            item.get("name", "").strip(),
+            item.get("category", "product"),
+            item.get("barcode"),
+            float(item.get("kcal") or 0),
+            float(item.get("protein") or 0),
+            float(item.get("carbs") or 0),
+            float(item.get("fat") or 0),
+            float(item.get("fiber") or 0),
+            float(item.get("sugar") or 0),
+            float(item.get("salt") or 0),
+            item.get("source", "manual"),
         )
-        # Seed local catalog if empty or missing new items
-        for row in SEED_FOODS:
-            await db.execute(
-                """INSERT OR IGNORE INTO foods_catalog
-                   (name, category, barcode, kcal, protein, carbs, fat, fiber, sugar, salt, source)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local')""",
-                row,
+
+
+async def search_foods_db(q: str = "", category: str = "all", limit: int = 40) -> list[dict]:
+    pool = await get_pool()
+    q_like = f"%{(q or '').strip()}%"
+    async with pool.acquire() as conn:
+        if category == "all":
+            rows = await conn.fetch(
+                "SELECT name, category, barcode, kcal, protein, carbs, fat, fiber, sugar, salt, source "
+                "FROM food_catalog WHERE ($1 = '%%' OR name ILIKE $1 OR barcode = $2) "
+                "ORDER BY id DESC LIMIT $3",
+                q_like,
+                (q or "").strip(),
+                limit,
             )
-        await db.commit()
-
-
-async def search_foods_db(query: str = "", category: str = "all", limit: int = 30) -> list[dict]:
-    q = (query or "").strip()
-    cat = (category or "all").strip().lower()
-    params = []
-    where = []
-
-    if cat in ("product", "dish", "recipe"):
-        where.append("category = ?")
-        params.append(cat)
-
-    if q:
-        like_q = f"%{q}%"
-        where.append("(LOWER(name) LIKE LOWER(?) OR barcode = ?)")
-        params.extend([like_q, q])
-
-    where_sql = ("WHERE " + " AND ".join(where)) if where else ""
-    sql = f"SELECT * FROM foods_catalog {where_sql} ORDER BY id ASC LIMIT ?"
-    params.append(limit)
-
-    async with aiosqlite.connect(DB_PATH) as db:
-        db.row_factory = aiosqlite.Row
-        cur = await db.execute(sql, tuple(params))
-        return [dict(r) for r in await cur.fetchall()]
-
-
-async def upsert_catalog_food(item: dict) -> None:
-    async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute(
-            """INSERT OR IGNORE INTO foods_catalog
-               (name, category, barcode, kcal, protein, carbs, fat, fiber, sugar, salt, source)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (
-                item["name"][:120],
-                item.get("category", "product"),
-                item.get("barcode"),
-                round(float(item.get("kcal", 0)), 1),
-                round(float(item.get("protein", 0)), 1),
-                round(float(item.get("carbs", 0)), 1),
-                round(float(item.get("fat", 0)), 1),
-                round(float(item.get("fiber", 0)), 1),
-                round(float(item.get("sugar", 0)), 1),
-                round(float(item.get("salt", 0)), 2),
-                item.get("source", "off"),
-            ),
-        )
-        await db.commit()
-
-
-async def get_or_create_user(user_id: int) -> dict:
-    async with aiosqlite.connect(DB_PATH) as db:
-        db.row_factory = aiosqlite.Row
-        cur = await db.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
-        row = await cur.fetchone()
-        if not row:
-            today_str = date.today().isoformat()
-            await db.execute(
-                "INSERT INTO users (user_id, last_active_date) VALUES (?, ?)",
-                (user_id, today_str),
+        else:
+            rows = await conn.fetch(
+                "SELECT name, category, barcode, kcal, protein, carbs, fat, fiber, sugar, salt, source "
+                "FROM food_catalog WHERE category = $1 AND ($2 = '%%' OR name ILIKE $2 OR barcode = $3) "
+                "ORDER BY id DESC LIMIT $4",
+                category,
+                q_like,
+                (q or "").strip(),
+                limit,
             )
-            await db.commit()
-            cur = await db.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
-            row = await cur.fetchone()
-        return dict(row)
+    return [dict(r) for r in rows]
 
 
 async def get_day_summary(user_id: int, log_date: str) -> dict:
-    user = await get_or_create_user(user_id)
-    async with aiosqlite.connect(DB_PATH) as db:
-        db.row_factory = aiosqlite.Row
-        cur = await db.execute(
-            "SELECT * FROM food_entries WHERE user_id = ? AND log_date = ? ORDER BY id ASC",
-            (user_id, log_date),
+    await ensure_user(user_id)
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        u_row = await conn.fetchrow("SELECT * FROM users WHERE user_id = $1", user_id)
+        entries = await conn.fetch(
+            "SELECT * FROM food_entries WHERE user_id = $1 AND log_date = $2 ORDER BY id ASC",
+            user_id,
+            log_date,
         )
-        entries = [dict(r) for r in await cur.fetchall()]
-
-        cur = await db.execute(
-            "SELECT * FROM activity_logs WHERE user_id = ? AND log_date = ? ORDER BY id ASC",
-            (user_id, log_date),
+        acts = await conn.fetch(
+            "SELECT * FROM activities WHERE user_id = $1 AND log_date = $2 ORDER BY id ASC",
+            user_id,
+            log_date,
         )
-        activities = [dict(r) for r in await cur.fetchall()]
-
-        cur = await db.execute(
-            "SELECT amount_ml FROM water_logs WHERE user_id = ? AND log_date = ?",
-            (user_id, log_date),
+        w_row = await conn.fetchrow(
+            "SELECT water_ml FROM water_logs WHERE user_id = $1 AND log_date = $2",
+            user_id,
+            log_date,
         )
-        wrow = await cur.fetchone()
-        water_ml = int(wrow["amount_ml"]) if wrow else 0
 
+    meals = {
+        "breakfast": [],
+        "snack1": [],
+        "lunch": [],
+        "snack2": [],
+        "dinner": [],
+        "snack3": [],
+    }
     totals = {
-        "kcal": round(sum(float(e["kcal"]) for e in entries), 1),
-        "protein": round(sum(float(e["protein"]) for e in entries), 1),
-        "carbs": round(sum(float(e["carbs"]) for e in entries), 1),
-        "fat": round(sum(float(e["fat"]) for e in entries), 1),
-        "fiber": round(sum(float(e["fiber"]) for e in entries), 1),
-        "sugar": round(sum(float(e["sugar"]) for e in entries), 1),
-        "salt": round(sum(float(e["salt"]) for e in entries), 2),
-        "activity_kcal": round(sum(float(a["kcal_burned"]) for a in activities), 1),
-        "water_ml": water_ml,
+        "kcal": 0.0,
+        "protein": 0.0,
+        "carbs": 0.0,
+        "fat": 0.0,
+        "fiber": 0.0,
+        "sugar": 0.0,
+        "salt": 0.0,
+        "activity_kcal": sum(float(a["kcal_burned"] or 0) for a in acts),
+        "water_ml": int(w_row["water_ml"]) if w_row else 0,
     }
-
-    meals_order = ["breakfast", "snack1", "lunch", "snack2", "dinner", "snack3"]
-    grouped = {m: [] for m in meals_order}
     for e in entries:
-        mt = e["meal_type"] if e["meal_type"] in grouped else "breakfast"
-        grouped[mt].append(e)
+        d = dict(e)
+        d.pop("created_at", None)
+        mt = d.get("meal_type", "breakfast")
+        meals.setdefault(mt, []).append(d)
+        for k in ("kcal", "protein", "carbs", "fat", "fiber", "sugar", "salt"):
+            totals[k] += float(d.get(k) or 0)
 
-    return {
-        "date": log_date,
-        "user": user,
-        "totals": totals,
-        "meals": grouped,
-        "activities": activities,
-    }
+    for k in ("kcal", "protein", "carbs", "fat", "fiber", "sugar"):
+        totals[k] = round(totals[k], 1)
+    totals["salt"] = round(totals["salt"], 2)
+    totals["activity_kcal"] = round(totals["activity_kcal"], 1)
+
+    user_dict = dict(u_row) if u_row else {"user_id": user_id, "is_pro": False, "daily_kcal_goal": 2150}
+    user_dict.pop("created_at", None)
+    return {"user": user_dict, "totals": totals, "meals": meals, "activities": [dict(a) for a in acts]}
 
 
 async def add_food_entry(user_id: int, data: dict) -> int:
-    now = datetime.utcnow().isoformat()
-    async with aiosqlite.connect(DB_PATH) as db:
-        cur = await db.execute(
-            """INSERT INTO food_entries
-               (user_id, log_date, meal_type, name, portion_label, grams, kcal, protein, carbs, fat, fiber, sugar, salt, source, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (
-                user_id,
-                data["log_date"],
-                data.get("meal_type", "breakfast"),
-                data["name"].strip(),
-                data.get("portion_label", f"{data.get('grams', 100)} г"),
-                float(data.get("grams", 100)),
-                float(data.get("kcal", 0)),
-                float(data.get("protein", 0)),
-                float(data.get("carbs", 0)),
-                float(data.get("fat", 0)),
-                float(data.get("fiber", 0)),
-                float(data.get("sugar", 0)),
-                float(data.get("salt", 0)),
-                data.get("source", "manual"),
-                now,
-            ),
+    await ensure_user(user_id)
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        row_id = await conn.fetchval(
+            """
+            INSERT INTO food_entries
+                (user_id, log_date, meal_type, name, portion_label, grams, kcal, protein, carbs, fat, fiber, sugar, salt, source)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            RETURNING id
+            """,
+            user_id,
+            data.get("log_date", date.today().isoformat()),
+            data.get("meal_type", "breakfast"),
+            data.get("name", "Страва"),
+            data.get("portion_label", "100 г"),
+            float(data.get("grams") or 100),
+            float(data.get("kcal") or 0),
+            float(data.get("protein") or 0),
+            float(data.get("carbs") or 0),
+            float(data.get("fat") or 0),
+            float(data.get("fiber") or 0),
+            float(data.get("sugar") or 0),
+            float(data.get("salt") or 0),
+            data.get("source", "manual"),
         )
-        await db.commit()
-        return int(cur.lastrowid)
+    return int(row_id)
 
 
 async def bulk_delete_entries(user_id: int, entry_ids: list[int]) -> int:
     if not entry_ids:
         return 0
-    placeholders = ",".join("?" for _ in entry_ids)
-    async with aiosqlite.connect(DB_PATH) as db:
-        cur = await db.execute(
-            f"DELETE FROM food_entries WHERE user_id = ? AND id IN ({placeholders})",
-            (user_id, *entry_ids),
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        res = await conn.execute(
+            "DELETE FROM food_entries WHERE user_id = $1 AND id = ANY($2::int[])",
+            user_id,
+            entry_ids,
         )
-        await db.commit()
-        return cur.rowcount
+    return int(res.split()[-1])
 
 
-async def bulk_move_entries(user_id: int, entry_ids: list[int], target_meal_type: str, target_date: str | None = None) -> int:
+async def bulk_move_entries(user_id: int, entry_ids: list[int], target_meal_type: str, target_date: Optional[str] = None) -> int:
     if not entry_ids:
         return 0
-    placeholders = ",".join("?" for _ in entry_ids)
-    async with aiosqlite.connect(DB_PATH) as db:
+    pool = await get_pool()
+    async with pool.acquire() as conn:
         if target_date:
-            cur = await db.execute(
-                f"UPDATE food_entries SET meal_type = ?, log_date = ? WHERE user_id = ? AND id IN ({placeholders})",
-                (target_meal_type, target_date, user_id, *entry_ids),
+            res = await conn.execute(
+                "UPDATE food_entries SET meal_type = $3, log_date = $4 WHERE user_id = $1 AND id = ANY($2::int[])",
+                user_id,
+                entry_ids,
+                target_meal_type,
+                target_date,
             )
         else:
-            cur = await db.execute(
-                f"UPDATE food_entries SET meal_type = ? WHERE user_id = ? AND id IN ({placeholders})",
-                (target_meal_type, user_id, *entry_ids),
+            res = await conn.execute(
+                "UPDATE food_entries SET meal_type = $3 WHERE user_id = $1 AND id = ANY($2::int[])",
+                user_id,
+                entry_ids,
+                target_meal_type,
             )
-        await db.commit()
-        return cur.rowcount
+    return int(res.split()[-1])
 
 
 async def bulk_copy_entries(user_id: int, entry_ids: list[int], target_meal_type: str, target_date: str) -> int:
     if not entry_ids:
         return 0
-    now = datetime.utcnow().isoformat()
-    placeholders = ",".join("?" for _ in entry_ids)
-    async with aiosqlite.connect(DB_PATH) as db:
-        db.row_factory = aiosqlite.Row
-        cur = await db.execute(
-            f"SELECT * FROM food_entries WHERE user_id = ? AND id IN ({placeholders})",
-            (user_id, *entry_ids),
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT * FROM food_entries WHERE user_id = $1 AND id = ANY($2::int[])",
+            user_id,
+            entry_ids,
         )
-        rows = await cur.fetchall()
         for r in rows:
-            await db.execute(
-                """INSERT INTO food_entries
-                   (user_id, log_date, meal_type, name, portion_label, grams, kcal, protein, carbs, fat, fiber, sugar, salt, source, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    user_id, target_date, target_meal_type, r["name"], r["portion_label"],
-                    r["grams"], r["kcal"], r["protein"], r["carbs"], r["fat"],
-                    r["fiber"], r["sugar"], r["salt"], r["source"], now,
-                ),
+            await conn.execute(
+                """
+                INSERT INTO food_entries
+                    (user_id, log_date, meal_type, name, portion_label, grams, kcal, protein, carbs, fat, fiber, sugar, salt, source)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                """,
+                user_id,
+                target_date,
+                target_meal_type,
+                r["name"],
+                r["portion_label"],
+                r["grams"],
+                r["kcal"],
+                r["protein"],
+                r["carbs"],
+                r["fat"],
+                r["fiber"],
+                r["sugar"],
+                r["salt"],
+                r["source"],
             )
-        await db.commit()
-        return len(rows)
+    return len(rows)
 
 
 async def bulk_save_to_my_dishes(user_id: int, entry_ids: list[int]) -> int:
     if not entry_ids:
         return 0
-    placeholders = ",".join("?" for _ in entry_ids)
-    async with aiosqlite.connect(DB_PATH) as db:
-        db.row_factory = aiosqlite.Row
-        cur = await db.execute(
-            f"SELECT * FROM food_entries WHERE user_id = ? AND id IN ({placeholders})",
-            (user_id, *entry_ids),
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT * FROM food_entries WHERE user_id = $1 AND id = ANY($2::int[])",
+            user_id,
+            entry_ids,
         )
-        rows = await cur.fetchall()
         for r in rows:
-            await db.execute(
-                """INSERT INTO my_dishes
-                   (user_id, name, portion_label, grams, kcal, protein, carbs, fat, fiber, sugar, salt)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    user_id, r["name"], r["portion_label"], r["grams"],
-                    r["kcal"], r["protein"], r["carbs"], r["fat"],
-                    r["fiber"], r["sugar"], r["salt"],
-                ),
-            )
-        await db.commit()
-        return len(rows)
+            g = float(r["grams"] or 100) or 100.0
+            scale = 100.0 / g
+            await upsert_catalog_food({
+                "name": r["name"],
+                "category": "dish",
+                "kcal": round(float(r["kcal"] or 0) * scale, 1),
+                "protein": round(float(r["protein"] or 0) * scale, 1),
+                "carbs": round(float(r["carbs"] or 0) * scale, 1),
+                "fat": round(float(r["fat"] or 0) * scale, 1),
+                "fiber": round(float(r["fiber"] or 0) * scale, 1),
+                "sugar": round(float(r["sugar"] or 0) * scale, 1),
+                "salt": round(float(r["salt"] or 0) * scale, 2),
+                "source": "user_dish",
+            })
+    return len(rows)
 
 
 async def add_activity(user_id: int, log_date: str, title: str, minutes: int, kcal_burned: float) -> int:
-    now = datetime.utcnow().isoformat()
-    async with aiosqlite.connect(DB_PATH) as db:
-        cur = await db.execute(
-            """INSERT INTO activity_logs (user_id, log_date, title, minutes, kcal_burned, created_at)
-               VALUES (?, ?, ?, ?, ?, ?)""",
-            (user_id, log_date, title.strip(), int(minutes), float(kcal_burned), now),
+    await ensure_user(user_id)
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        row_id = await conn.fetchval(
+            "INSERT INTO activities (user_id, log_date, title, minutes, kcal_burned) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+            user_id,
+            log_date,
+            title,
+            int(minutes),
+            float(kcal_burned),
         )
-        await db.commit()
-        return int(cur.lastrowid)
+    return int(row_id)
 
 
 async def add_water(user_id: int, log_date: str, delta_ml: int) -> int:
-    async with aiosqlite.connect(DB_PATH) as db:
-        cur = await db.execute(
-            "SELECT amount_ml FROM water_logs WHERE user_id = ? AND log_date = ?",
-            (user_id, log_date),
+    await ensure_user(user_id)
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        new_val = await conn.fetchval(
+            """
+            INSERT INTO water_logs (user_id, log_date, water_ml)
+            VALUES ($1, $2, GREATEST(0, $3))
+            ON CONFLICT (user_id, log_date) DO UPDATE
+                SET water_ml = GREATEST(0, water_logs.water_ml + $3)
+            RETURNING water_ml
+            """,
+            user_id,
+            log_date,
+            int(delta_ml),
         )
-        row = await cur.fetchone()
-        new_val = max(0, (int(row[0]) if row else 0) + int(delta_ml))
-        await db.execute(
-            """INSERT INTO water_logs (user_id, log_date, amount_ml)
-               VALUES (?, ?, ?)
-               ON CONFLICT(user_id, log_date) DO UPDATE SET amount_ml = excluded.amount_ml""",
-            (user_id, log_date, new_val),
-        )
-        await db.commit()
-        return new_val
+    return int(new_val or 0)
 
 
-async def set_user_pro(user_id: int, is_pro: bool) -> None:
-    await get_or_create_user(user_id)
-    async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute("UPDATE users SET is_pro = ? WHERE user_id = ?", (1 if is_pro else 0, user_id))
-        await db.commit()
+async def save_user_metrics(user_id: int, data: dict):
+    await ensure_user(user_id)
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """
+            INSERT INTO user_metrics
+                (user_id, log_date, weight, chest, waist, hips, fat_pct, neck, belly, visceral_fat, muscle_pct, water_pct, thigh, calf, arm)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+            ON CONFLICT (user_id, log_date) DO UPDATE SET
+                weight = COALESCE(EXCLUDED.weight, user_metrics.weight),
+                chest = COALESCE(EXCLUDED.chest, user_metrics.chest),
+                waist = COALESCE(EXCLUDED.waist, user_metrics.waist),
+                hips = COALESCE(EXCLUDED.hips, user_metrics.hips),
+                fat_pct = COALESCE(EXCLUDED.fat_pct, user_metrics.fat_pct),
+                neck = COALESCE(EXCLUDED.neck, user_metrics.neck),
+                belly = COALESCE(EXCLUDED.belly, user_metrics.belly),
+                visceral_fat = COALESCE(EXCLUDED.visceral_fat, user_metrics.visceral_fat),
+                muscle_pct = COALESCE(EXCLUDED.muscle_pct, user_metrics.muscle_pct),
+                water_pct = COALESCE(EXCLUDED.water_pct, user_metrics.water_pct),
+                thigh = COALESCE(EXCLUDED.thigh, user_metrics.thigh),
+                calf = COALESCE(EXCLUDED.calf, user_metrics.calf),
+                arm = COALESCE(EXCLUDED.arm, user_metrics.arm)
+            """,
+            user_id,
+            data.get("log_date", date.today().isoformat()),
+            data.get("weight"),
+            data.get("chest"),
+            data.get("waist"),
+            data.get("hips"),
+            data.get("fat_pct"),
+            data.get("neck"),
+            data.get("belly"),
+            data.get("visceral_fat"),
+            data.get("muscle_pct"),
+            data.get("water_pct"),
+            data.get("thigh"),
+            data.get("calf"),
+            data.get("arm"),
+        )
+
+
+async def get_user_metrics(user_id: int) -> list[dict]:
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT * FROM user_metrics WHERE user_id = $1 ORDER BY log_date ASC",
+            user_id,
+        )
+    return [dict(r) for r in rows]
+
+
+async def delete_user_metrics(user_id: int, log_date: str):
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            "DELETE FROM user_metrics WHERE user_id = $1 AND log_date = $2",
+            user_id,
+            log_date,
+        )
+
+
+async def save_user_profile(user_id: int, country: str = "ua", goal: str = "deficit"):
+    await ensure_user(user_id)
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """
+            INSERT INTO user_profiles (user_id, country, goal)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (user_id) DO UPDATE SET
+                country = EXCLUDED.country,
+                goal = EXCLUDED.goal
+            """,
+            user_id,
+            country,
+            goal,
+        )
+
+
+async def get_user_profile(user_id: int) -> dict:
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow("SELECT * FROM user_profiles WHERE user_id = $1", user_id)
+    if row:
+        return dict(row)
+    return {"user_id": user_id, "country": "ua", "goal": "deficit", "height": 175.0, "age": 30, "activity_factor": 1.25}
+
+
+def estimate_macros_fallback(text: str) -> dict:
+    return {
+        "title": text.strip() or "Страва",
+        "grams": 100,
+        "calories": 120,
+        "protein": 5.0,
+        "fat": 4.0,
+        "carbs": 15.0,
+        "fiber": 1.0,
+        "sugar": 2.0,
+        "salt": 0.3,
+        "advice": "Додано з базовою оцінкою (AI недоступний).",
+    }
