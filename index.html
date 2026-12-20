@@ -765,8 +765,8 @@
       <button class="quick-btn" onclick="handlePhotoScan()">
         <span class="qb-ic">📷</span><span class="qb-tx">AI Фото</span>
       </button>
-      <button class="quick-btn" onclick="openActivityModal()">
-        <span class="qb-ic">🏃</span><span class="qb-tx">Спорт</span>
+      <button class="quick-btn" onclick="handleVoiceScan()">
+        <span class="qb-ic">🎤</span><span class="qb-tx">Голос</span>
       </button>
     </div>
 
@@ -1248,6 +1248,46 @@
           ${rowsHtml}
         </div>`;
       }).join("");
+    }
+
+    
+    let voiceRecorder = null;
+    let voiceChunks = [];
+    async function handleVoiceScan() {
+      if (!dayData?.user?.is_pro) {
+        openProModal();
+        return;
+      }
+      if (voiceRecorder && voiceRecorder.state === "recording") {
+        voiceRecorder.stop();
+        showToast("⏳ Розпізнаю голос...");
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        voiceChunks = [];
+        voiceRecorder = new MediaRecorder(stream);
+        voiceRecorder.ondataavailable = (e) => { if (e.data.size > 0) voiceChunks.push(e.data); };
+        voiceRecorder.onstop = async () => {
+          stream.getTracks().forEach(t => t.stop());
+          const blob = new Blob(voiceChunks, { type: "audio/webm" });
+          const fd = new FormData();
+          fd.append("user_id", userId);
+          fd.append("file", blob, "voice.webm");
+          const res = await fetch("/api/voice-food", { method: "POST", body: fd });
+          const data = await res.json();
+          if (data.ok) {
+            showToast(`✅ Додано: ${data.entry.name}`);
+            loadDay();
+          } else {
+            showToast("⚠️ Не вдалося розпізнати голос");
+          }
+        };
+        voiceRecorder.start();
+        showToast("🎤 Говоріть... Натисніть «Голос» ще раз для зупинки");
+      } catch (e) {
+        showToast("Дозвольте доступ до мікрофона");
+      }
     }
 
     function handlePhotoScan() {

@@ -434,6 +434,74 @@ async def api_toggle_pro(user_id: int = 1001, enable: bool = True):
     return {"status": "ok", "is_pro": enable}
 
 
+
+from fastapi import UploadFile, File, Form
+
+@app.post("/api/voice-food")
+async def api_voice_food(user_id: int = Form(1001), file: UploadFile = File(...)):
+    import base64
+    import json
+
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+    if not api_key:
+        return {"ok": False, "error": "GEMINI_API_KEY not configured"}
+
+    audio_bytes = await file.read()
+    mime_type = file.content_type or "audio/webm"
+    b64_audio = base64.b64encode(audio_bytes).decode("utf-8")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    prompt = (
+        "Прослухай аудіо, де користувач називає, що він з'їв або випив. "
+        "Поверни ЛИШЕ валідний JSON без markdown-обгорток із полями: "
+        '{"transcript": "дослівний текст", "title": "коротка назва страви", '
+        '"grams": число_грамів, "calories": число_ккал, "protein": число, '
+        '"carbs": число, "fat": число, "fiber": число, "sugar": число, "salt": число}. '
+        "Якщо вагу не вказано, оціни стандартну порцію."
+    )
+    payload = {
+        "contents": [
+            {
+                "parts": [
+                    {"text": prompt},
+                    {"inline_data": {"mime_type": mime_type, "data": b64_audio}},
+                ]
+            }
+        ],
+        "generationConfig": {"responseMimeType": "application/json"},
+    }
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(url, json=payload)
+            if resp.status_code != 200:
+                return {"ok": False, "error": f"Gemini API error: {resp.status_code}"}
+            raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+            if raw_text.startswith("```"):
+                raw_text = raw_text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+            data = json.loads(raw_text)
+
+        text = (data.get("transcript") or data.get("title") or "").strip()
+        entry = {
+            "log_date": date.today().isoformat(),
+            "meal_type": "snack1",
+            "name": data.get("title", text[:40] or "Страва з голосу"),
+            "portion_label": f"{int(data.get('grams', 100))} г",
+            "grams": float(data.get("grams", 100)),
+            "kcal": float(data.get("calories", 0)),
+            "protein": float(data.get("protein", 0)),
+            "carbs": float(data.get("carbs", 0)),
+            "fat": float(data.get("fat", 0)),
+            "fiber": float(data.get("fiber", 0)),
+            "sugar": float(data.get("sugar", 0)),
+            "salt": float(data.get("salt", 0)),
+            "source": "ai_voice",
+        }
+        entry_id = await add_food_entry(user_id, entry)
+        return {"ok": True, "text": text, "entry_id": entry_id, "entry": entry}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
 if __name__ == "__main__":
     port = int(os.getenv("PORT", "8000"))
     uvicorn.run("main:app", host="0.0.0.0", port=port)
