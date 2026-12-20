@@ -3,277 +3,769 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>CaloLaba — Щоденник харчування</title>
+  <title>CaloLaba — Розумний щоденник харчування</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
-      --bg: #f6f7f9;
+      --bg: #f4f6f9;
       --card: #ffffff;
-      --text: #1c1f24;
+      --text: #111827;
       --muted: #6b7280;
-      --green: #72a944;
-      --green-soft: #eef5e8;
-      --amber: #f5b400;
-      --red: #dc3545;
-      --red-soft: #fdecec;
-      --blue: #2f95f0;
+      --green: #6ea83b;
+      --green-dark: #54852a;
+      --green-soft: #edf6e5;
+      --amber: #f59e0b;
+      --amber-soft: #fef3c7;
+      --red: #ef4444;
+      --red-soft: #fee2e2;
+      --blue: #2563eb;
+      --blue-soft: #dbeafe;
+      --purple: #7c3aed;
       --border: #e5e7eb;
+      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.07);
+      --shadow-lg: 0 16px 36px rgba(15, 23, 42, 0.14);
+      --radius: 18px;
     }
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    body {
-      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg); color: var(--text); padding-bottom: 84px;
-    }
-    .page { display: none; }
-    .page.active { display: block; }
-    .topbar {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 12px 14px; background: var(--bg); position: sticky; top: 0; z-index: 20;
-    }
-    .pro-pill {
-      background: #f6c324; color: #2b2100; font-weight: 800; font-size: 13px;
-      border: none; border-radius: 20px; padding: 8px 16px; display: inline-flex; align-items: center; gap: 6px;
-      cursor: pointer; box-shadow: 0 2px 6px rgba(246,195,36,.35);
-    }
-    .date-pill {
-      background: #e9ecef; border: none; border-radius: 10px; padding: 7px 11px;
-      font-weight: 700; font-size: 14px; color: var(--text); cursor: pointer;
-    }
-    .hero {
-      padding: 6px 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    }
-    .hero-side { width: 26%; text-align: center; }
-    .hero-side .icon { font-size: 24px; margin-bottom: 4px; }
-    .hero-side .val { font-size: 15px; font-weight: 800; }
-    .hero-side .lbl { font-size: 12px; color: var(--muted); }
-    .ring-wrap { position: relative; width: 170px; height: 170px; display: flex; align-items: center; justify-content: center; }
-    .ring-wrap svg { transform: rotate(-90deg); width: 170px; height: 170px; }
-    .ring-center { position: absolute; text-align: center; }
-    .ring-center .big { font-size: 24px; font-weight: 800; }
-    .ring-center .goal { font-size: 13px; color: var(--muted); margin: 2px 0 6px; }
-    .pct-badge {
-      background: var(--amber); color: #fff; font-weight: 800; font-size: 12px;
-      padding: 3px 10px; border-radius: 12px; display: inline-block;
-    }
-    .streak-wrap { text-align: center; margin-top: -12px; margin-bottom: 12px; position: relative; z-index: 2; }
-    .streak-badge {
-      background: #fff; border: 1px solid var(--border); border-radius: 18px;
-      padding: 5px 14px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;
-      box-shadow: 0 2px 6px rgba(0,0,0,.05);
-    }
-    .streak-badge b { color: var(--amber); }
 
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 92px;
+      overflow-x: hidden;
+    }
+
+    /* Page transitions */
+    .page { display: none; }
+    .page.active {
+      display: block;
+      animation: pageIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @keyframes pageIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.94); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    @keyframes pulseSoft {
+      0%, 100% { box-shadow: 0 4px 14px rgba(245, 158, 11, 0.32); }
+      50% { box-shadow: 0 6px 20px rgba(245, 158, 11, 0.52); }
+    }
+
+    /* Topbar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      background: rgba(244, 246, 249, 0.85);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .pro-pill {
+      background: linear-gradient(135deg, #fcd34d, #f59e0b);
+      color: #291a00;
+      font-weight: 800;
+      font-size: 13px;
+      border: none;
+      border-radius: 22px;
+      padding: 8px 16px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      animation: pulseSoft 3s ease-in-out infinite;
+      transition: transform 0.15s ease;
+    }
+    .pro-pill:active { transform: scale(0.94); }
+    .pro-pill.active-pro {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #fff;
+      animation: none;
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+    }
+
+    .date-pill {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 7px 10px;
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--text);
+      cursor: pointer;
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Hero section */
+    .hero-card {
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      border-radius: 24px;
+      margin: 4px 12px 12px;
+      padding: 16px 12px 18px;
+      box-shadow: var(--shadow-md);
+      border: 1px solid rgba(255,255,255,0.8);
+      animation: fadeUp 0.35s ease both;
+    }
+
+    .hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .hero-side {
+      width: 26%;
+      text-align: center;
+      transition: transform 0.2s ease;
+    }
+    .hero-side .icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      margin-bottom: 6px;
+      background: #f1f5f9;
+    }
+    .hero-side .val { font-size: 15px; font-weight: 800; color: var(--text); }
+    .hero-side .lbl { font-size: 11px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+
+    .ring-wrap {
+      position: relative;
+      width: 166px;
+      height: 166px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .ring-wrap svg {
+      transform: rotate(-90deg);
+      width: 166px;
+      height: 166px;
+      filter: drop-shadow(0 4px 10px rgba(245, 158, 11, 0.16));
+    }
+    .ring-wrap circle#mainRing {
+      transition: stroke-dashoffset 0.8s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s ease;
+    }
+    .ring-center { position: absolute; text-align: center; }
+    .ring-center .big { font-size: 28px; font-weight: 900; letter-spacing: -0.5px; }
+    .ring-center .goal { font-size: 12px; color: var(--muted); margin: 2px 0 6px; font-weight: 600; }
+    .pct-badge {
+      background: var(--amber);
+      color: #fff;
+      font-weight: 800;
+      font-size: 11px;
+      padding: 3px 10px;
+      border-radius: 12px;
+      display: inline-block;
+      transition: background 0.3s ease;
+    }
+
+    .hero-badges {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+    .mini-badge {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 5px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      box-shadow: var(--shadow-sm);
+    }
+    .mini-badge b { color: var(--amber); }
+
+    /* Home Weight Card */
+    .weight-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: linear-gradient(135deg, #f0f9ff 0%, #eef2ff 100%);
+      border: 1px solid #dbeafe;
+      border-radius: 16px;
+      margin: 0 12px 12px;
+      padding: 12px 16px;
+      cursor: pointer;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.16s ease, box-shadow 0.2s ease;
+      animation: fadeUp 0.4s ease both;
+    }
+    .weight-card:active { transform: scale(0.98); }
+    .weight-left { display: flex; align-items: center; gap: 12px; }
+    .weight-icon {
+      width: 40px; height: 40px; border-radius: 12px;
+      background: #fff; display: flex; align-items: center; justify-content: center;
+      font-size: 20px; box-shadow: 0 2px 6px rgba(37,99,235,0.12);
+    }
+    .weight-lbl { font-size: 12px; color: #475569; font-weight: 600; }
+    .weight-val { font-size: 20px; font-weight: 900; color: #0f172a; line-height: 1.15; }
+    .weight-delta {
+      font-size: 13px; font-weight: 800; padding: 5px 11px; border-radius: 12px;
+      background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+    }
+    .weight-delta.down { color: #16a34a; background: #dcfce7; }
+    .weight-delta.up { color: #dc2626; background: #fee2e2; }
+    .weight-delta.flat { color: #475569; background: #e2e8f0; }
+
+    /* Quick Action Bar */
     .quick-bar {
-      display: grid; grid-template-columns: repeat(4, 1fr); background: #fff;
-      border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin-bottom: 12px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin: 0 12px 14px;
+      animation: fadeUp 0.45s ease both;
     }
     .quick-btn {
-      border: none; border-right: 1px solid var(--border); background: #fff;
-      padding: 13px 6px; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+      border: 1px solid var(--border);
+      background: #fff;
+      border-radius: 16px;
+      padding: 11px 4px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.15s ease, background 0.2s ease;
     }
-    .quick-btn:last-child { border-right: none; }
+    .quick-btn:active { transform: scale(0.93); background: var(--green-soft); }
+    .quick-btn .qb-ic { font-size: 20px; }
+    .quick-btn .qb-tx { font-size: 10px; font-weight: 700; color: var(--muted); }
 
+    /* Cards */
     .card {
-      background: var(--card); border-radius: 16px; margin: 0 10px 12px; padding: 14px;
-      box-shadow: 0 1px 4px rgba(0,0,0,.04);
+      background: var(--card);
+      border-radius: var(--radius);
+      margin: 0 12px 12px;
+      padding: 15px;
+      box-shadow: var(--shadow-sm);
+      border: 1px solid rgba(229, 231, 235, 0.7);
+      animation: fadeUp 0.45s ease both;
     }
     .card-head {
-      display: flex; align-items: center; justify-content: space-between; font-size: 17px; font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 16px;
+      font-weight: 800;
       cursor: pointer;
     }
+
+    /* Nutrients Grid */
     .nutrients-grid {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 8px; margin-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px 8px;
+      margin-top: 14px;
     }
-    .nut-item { text-align: center; }
-    .nut-title { font-size: 13px; font-weight: 700; }
-    .nut-val { font-size: 14px; font-weight: 800; margin: 2px 0 4px; color: var(--amber); }
+    .nut-item {
+      text-align: center;
+      padding: 6px 2px;
+      border-radius: 14px;
+      transition: transform 0.15s ease, background 0.2s ease;
+    }
+    .nut-item:active { transform: scale(0.95); background: #f8fafc; }
+    .nut-title { font-size: 12px; font-weight: 700; color: var(--text); }
+    .nut-val { font-size: 14px; font-weight: 800; margin: 2px 0 5px; color: var(--amber); }
     .nut-val.over { color: var(--red); }
-    .nut-ring { position: relative; width: 54px; height: 54px; margin: 0 auto; display: flex; align-items: center; justify-content: center; }
-    .nut-ring svg { transform: rotate(-90deg); width: 54px; height: 54px; }
-    .nut-ring span { position: absolute; font-size: 11px; font-weight: 700; color: var(--muted); }
-    .nut-goal { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .nut-ring {
+      position: relative;
+      width: 56px;
+      height: 56px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .nut-ring svg { transform: rotate(-90deg); width: 56px; height: 56px; }
+    .nut-ring circle.prog { transition: stroke-dashoffset 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+    .nut-ring span { position: absolute; font-size: 11px; font-weight: 800; color: var(--text); }
+    .nut-goal { font-size: 11px; color: var(--muted); margin-top: 4px; font-weight: 600; }
     .lock-crown {
-      display: inline-block; margin-top: 4px; background: #f6c324; color: #2b2100;
-      font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 10px;
+      display: inline-block;
+      margin-top: 4px;
+      background: linear-gradient(135deg, #fcd34d, #f59e0b);
+      color: #291a00;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 10px;
     }
 
+    /* Water Bar */
+    .water-box {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid #f1f5f9;
+    }
+    .water-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .water-track {
+      height: 8px;
+      background: #e0f2fe;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .water-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #2563eb);
+      border-radius: 8px;
+      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .water-btn {
+      border: none;
+      border-radius: 10px;
+      padding: 6px 11px;
+      background: var(--blue-soft);
+      color: #1d4ed8;
+      font-weight: 800;
+      font-size: 12px;
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+    .water-btn:active { transform: scale(0.92); }
+
+    /* Ration & Meals */
     .ration-head {
-      display: flex; align-items: center; justify-content: space-between; padding: 4px 14px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 16px 10px;
     }
-    .ration-head h2 { margin: 0; font-size: 19px; display: flex; align-items: center; gap: 8px; }
-    .analysis-btn { border: none; background: transparent; color: var(--green); font-weight: 800; font-size: 13px; cursor: pointer; }
+    .ration-head h2 {
+      margin: 0;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .analysis-btn {
+      border: none;
+      background: var(--green-soft);
+      color: var(--green-dark);
+      font-weight: 800;
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+    .analysis-btn:active { transform: scale(0.94); }
 
-    .meal-card { background: #fff; margin: 0 10px 8px; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+    .meal-card {
+      background: #fff;
+      margin: 0 12px 10px;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: var(--shadow-sm);
+      border: 1px solid rgba(229, 231, 235, 0.7);
+      animation: fadeUp 0.4s ease both;
+    }
     .meal-head {
-      display: flex; align-items: center; justify-content: space-between; padding: 10px 12px;
-      background: #fafafa; border-bottom: 1px solid #f0f0f0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      background: #fafbfc;
+      border-bottom: 1px solid #f1f5f9;
     }
     .meal-left { display: flex; align-items: center; gap: 10px; }
     .meal-title { font-size: 15px; font-weight: 800; }
-    .meal-kcal { font-size: 12px; color: var(--muted); }
+    .meal-kcal { font-size: 12px; color: var(--muted); font-weight: 600; }
     .circle-plus {
-      width: 26px; height: 26px; border-radius: 50%; border: none; background: var(--green);
-      color: #fff; font-size: 18px; line-height: 1; font-weight: 700; cursor: pointer; flex-shrink: 0;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: none;
+      background: linear-gradient(135deg, #79b842, #5c942f);
+      color: #fff;
+      font-size: 19px;
+      line-height: 1;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+      box-shadow: 0 3px 8px rgba(110, 168, 59, 0.3);
+      transition: transform 0.14s ease;
     }
+    .circle-plus:active { transform: scale(0.88); }
+
     .food-row {
-      display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #f3f4f6;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 14px;
+      border-bottom: 1px solid #f3f4f6;
+      transition: background 0.15s ease;
     }
     .food-row:last-child { border-bottom: none; }
+    .food-row:active { background: #f8fafc; }
     .food-info { flex: 1; min-width: 0; }
-    .food-name { font-size: 14px; font-weight: 700; }
-    .food-meta { font-size: 12px; color: var(--green); margin-top: 2px; }
-    .food-meta span { color: var(--muted); }
+    .food-name { font-size: 14px; font-weight: 700; color: var(--text); }
+    .food-meta { font-size: 12px; color: var(--green-dark); margin-top: 2px; font-weight: 600; }
+    .food-meta span { color: var(--muted); margin-left: 6px; }
     .info-btn {
-      width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--green);
-      color: var(--green); background: #fff; font-size: 12px; font-weight: 800; cursor: pointer;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 1.5px solid var(--green);
+      color: var(--green-dark);
+      background: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
     }
-    input[type="checkbox"].chk { width: 18px; height: 18px; accent-color: var(--green); cursor: pointer; }
+    input[type="checkbox"].chk {
+      width: 19px;
+      height: 19px;
+      accent-color: var(--green);
+      cursor: pointer;
+    }
 
+    /* Bulk sheet */
     .bulk-sheet {
-      position: fixed; left: 0; right: 0; bottom: 64px; background: #fff; z-index: 30;
-      border-top-left-radius: 18px; border-top-right-radius: 18px; padding: 12px;
-      box-shadow: 0 -6px 24px rgba(0,0,0,.15); display: none;
+      position: fixed;
+      left: 10px;
+      right: 10px;
+      bottom: 78px;
+      background: #fff;
+      z-index: 30;
+      border-radius: 20px;
+      padding: 14px;
+      box-shadow: var(--shadow-lg);
+      display: none;
+      border: 1px solid var(--border);
     }
-    .bulk-sheet.open { display: block; }
+    .bulk-sheet.open { display: block; animation: popIn 0.2s ease both; }
     .bulk-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-weight: 800; }
     .bulk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .bulk-btn {
-      border: none; border-radius: 10px; padding: 12px 10px; font-weight: 800; font-size: 12px; cursor: pointer;
-      background: #f3f5f0; color: var(--green);
+      border: none;
+      border-radius: 12px;
+      padding: 12px 10px;
+      font-weight: 800;
+      font-size: 12px;
+      cursor: pointer;
+      background: var(--green-soft);
+      color: var(--green-dark);
     }
     .bulk-btn.danger { background: var(--red-soft); color: var(--red); }
 
+    /* Bottom Navigation */
     .bottom-nav {
-      position: fixed; left: 0; right: 0; bottom: 0; height: 64px; background: #fff;
-      border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-around; z-index: 25;
+      position: fixed;
+      left: 10px;
+      right: 10px;
+      bottom: 10px;
+      height: 64px;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(229, 231, 235, 0.85);
+      border-radius: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      z-index: 25;
+      box-shadow: 0 8px 28px rgba(15, 23, 42, 0.1);
     }
     .nav-btn {
-      border: none; background: transparent; font-size: 20px; color: var(--muted); cursor: pointer;
-      padding: 8px 14px; border-radius: 12px;
+      border: none;
+      background: transparent;
+      font-size: 20px;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 9px 14px;
+      border-radius: 14px;
+      transition: transform 0.15s ease, background 0.2s ease;
     }
-    .nav-btn.active { background: var(--green-soft); color: var(--green); }
+    .nav-btn:active { transform: scale(0.9); }
+    .nav-btn.active { background: var(--green-soft); color: var(--green-dark); }
     .nav-plus {
-      width: 46px; height: 46px; border-radius: 50%; border: none; background: var(--green);
-      color: #fff; font-size: 26px; font-weight: 700; cursor: pointer; box-shadow: 0 3px 10px rgba(114,169,68,.4);
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      border: none;
+      background: linear-gradient(135deg, #79b842, #54852a);
+      color: #fff;
+      font-size: 28px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(110, 168, 59, 0.42);
+      margin-top: -18px;
+      transition: transform 0.15s ease;
     }
+    .nav-plus:active { transform: scale(0.9); }
 
-    /* Macro bar inside recipe cards */
-    .macro-bar { display: flex; height: 6px; border-radius: 4px; overflow: hidden; margin: 6px 0 4px; background: #eee; }
-    .mb-p { background: #e74c3c; }
-    .mb-c { background: #3498db; }
-    .mb-f { background: #f1c40f; }
-    .mb-fib { background: #72a944; }
+    /* Macro bar */
+    .macro-bar { display: flex; height: 7px; border-radius: 5px; overflow: hidden; margin: 7px 0 5px; background: #eee; }
+    .mb-p { background: #ef4444; }
+    .mb-c { background: #3b82f6; }
+    .mb-f { background: #f59e0b; }
+    .mb-fib { background: #6ea83b; }
 
-    /* Sub-tabs & pills */
-    .db-tabs { display: flex; gap: 10px; padding: 10px 12px 4px; }
+    /* DB Tabs */
+    .db-tabs { display: flex; gap: 8px; padding: 6px 12px 10px; }
     .db-tab {
-      flex: 1; background: #fff; border: 2px solid transparent; border-radius: 14px; padding: 10px 8px;
-      text-align: center; font-size: 13px; font-weight: 800; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.05);
+      flex: 1;
+      background: #fff;
+      border: 2px solid transparent;
+      border-radius: 14px;
+      padding: 10px 6px;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: var(--shadow-sm);
+      transition: all 0.2s ease;
     }
-    .db-tab.active { border-color: var(--green); background: var(--green-soft); color: var(--green); }
+    .db-tab.active { border-color: var(--green); background: var(--green-soft); color: var(--green-dark); }
 
-    /* Settings list */
+    /* Settings */
     .set-item {
-      display: flex; align-items: center; justify-content: space-between; padding: 12px 0;
-      border-bottom: 1px solid #f0f0f0; cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 0;
+      border-bottom: 1px solid #f1f5f9;
+      cursor: pointer;
     }
     .set-item:last-child { border-bottom: none; }
     .set-title { font-size: 15px; font-weight: 700; }
     .set-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
-    /* Metrics row */
+    /* Metrics */
     .metric-row {
-      display: flex; align-items: center; justify-content: space-between; padding: 8px 0;
-      border-bottom: 1px solid #f0f0f0; gap: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 0;
+      border-bottom: 1px solid #f1f5f9;
+      gap: 10px;
     }
     .metric-row label { font-size: 14px; font-weight: 600; flex: 1; }
     .metric-row input {
-      width: 96px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border);
-      font-size: 14px; text-align: right; font-weight: 700;
+      width: 100px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      font-size: 14px;
+      text-align: right;
+      font-weight: 700;
+      background: #f8fafc;
     }
 
+    /* Modals */
     .modal-bg {
-      position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 50; display: none;
-      align-items: flex-end; justify-content: center;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      backdrop-filter: blur(4px);
+      z-index: 50;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
     }
     .modal-bg.open { display: flex; }
     .modal {
-      background: #fff; width: 100%; max-width: 520px; border-top-left-radius: 20px; border-top-right-radius: 20px;
-      padding: 16px; max-height: 90vh; overflow-y: auto;
+      background: #fff;
+      width: 100%;
+      max-width: 520px;
+      border-top-left-radius: 24px;
+      border-top-right-radius: 24px;
+      padding: 18px 16px 24px;
+      max-height: 90vh;
+      overflow-y: auto;
+      animation: slideUpModal 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
-    .modal h3 { margin: 0 0 12px; font-size: 17px; }
+    @keyframes slideUpModal {
+      from { transform: translateY(100%); opacity: 0.7; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .modal h3 { margin: 0 0 12px; font-size: 18px; }
     .field { margin-bottom: 10px; }
     .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 700; }
     .field input, .field select {
-      width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--border); font-size: 14px;
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      font-size: 14px;
+      background: #f8fafc;
     }
     .btn-primary {
-      width: 100%; border: none; border-radius: 12px; padding: 12px; background: var(--green);
-      color: #fff; font-weight: 800; font-size: 14px; cursor: pointer;
+      width: 100%;
+      border: none;
+      border-radius: 14px;
+      padding: 13px;
+      background: linear-gradient(135deg, #79b842, #54852a);
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(110, 168, 59, 0.3);
+      transition: transform 0.14s ease;
     }
+    .btn-primary:active { transform: scale(0.97); }
     .btn-ai {
-      width: 100%; border: none; border-radius: 10px; padding: 10px; margin-top: 6px;
-      background: #1c1f24; color: #f6c324; font-weight: 800; font-size: 13px; cursor: pointer;
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      padding: 11px;
+      margin-top: 6px;
+      background: linear-gradient(135deg, #1e293b, #0f172a);
+      color: #fcd34d;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+      transition: transform 0.14s ease;
     }
+    .btn-ai:active { transform: scale(0.97); }
+
     .search-tabs { display: flex; gap: 6px; margin-bottom: 10px; overflow-x: auto; }
     .stab {
-      border: 1px solid var(--border); background: #fff; border-radius: 16px; padding: 6px 12px;
-      font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+      border: 1px solid var(--border);
+      background: #fff;
+      border-radius: 16px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
     }
     .stab.active { background: var(--green); color: #fff; border-color: var(--green); }
     .search-item {
-      display: flex; align-items: center; justify-content: space-between; padding: 10px 0;
-      border-bottom: 1px solid #f0f0f0; gap: 8px; cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid #f1f5f9;
+      gap: 8px;
+      cursor: pointer;
     }
-    .water-row { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
-    .water-btn {
-      border: none; border-radius: 10px; padding: 6px 12px; background: #e0f2fe; color: #0369a1;
-      font-weight: 800; cursor: pointer;
+    .toast {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-80px);
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 14px;
+      font-size: 13px;
+      font-weight: 700;
+      z-index: 100;
+      box-shadow: var(--shadow-md);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
     }
+    .toast.show { transform: translateX(-50%) translateY(0); }
   </style>
 </head>
 <body>
+  <div id="toast" class="toast">Збережено!</div>
+
   <!-- PAGE 1: ЩОДЕННИК -->
   <div id="page-diary" class="page active">
     <div class="topbar">
-      <div style="width:68px;"></div>
-      <button class="pro-pill" onclick="openProModal()">👑 ПРЕМІУМ</button>
+      <div style="font-size:18px;font-weight:900;letter-spacing:-0.4px;">CaloLaba</div>
+      <button id="topProBtn" class="pro-pill" onclick="openProModal()">👑 ПРЕМІУМ</button>
       <input type="date" id="datePicker" class="date-pill" onchange="loadDay()" />
     </div>
 
-    <div class="hero">
-      <div class="hero-side">
-        <div class="icon">🍴</div>
-        <div class="val" id="eatenVal">0 ккал</div>
-        <div class="lbl">Споживання</div>
-      </div>
-      <div class="ring-wrap">
-        <svg viewBox="0 0 120 120">
-          <circle cx="60" cy="60" r="52" fill="none" stroke="#e5e7eb" stroke-width="10"/>
-          <circle id="mainRing" cx="60" cy="60" r="52" fill="none" stroke="#f5b400" stroke-width="10"
-                  stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7"/>
-        </svg>
-        <div class="ring-center">
-          <div class="big" id="ringMainVal">0</div>
-          <div class="goal" id="ringGoalVal">/ 2 150 ккал</div>
-          <div class="pct-badge" id="ringPct">0 %</div>
+    <div class="hero-card">
+      <div class="hero">
+        <div class="hero-side">
+          <div class="icon">🍴</div>
+          <div class="val" id="eatenVal">0 ккал</div>
+          <div class="lbl">Споживання</div>
+        </div>
+        <div class="ring-wrap">
+          <svg viewBox="0 0 120 120">
+            <circle cx="60" cy="60" r="52" fill="none" stroke="#e5e7eb" stroke-width="10"/>
+            <circle id="mainRing" cx="60" cy="60" r="52" fill="none" stroke="#f59e0b" stroke-width="10"
+              stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7"/>
+          </svg>
+          <div class="ring-center">
+            <div class="big" id="ringMainVal">0</div>
+            <div class="goal" id="ringGoalVal">/ 2 150 ккал</div>
+            <div class="pct-badge" id="ringPct">0 %</div>
+          </div>
+        </div>
+        <div class="hero-side">
+          <div class="icon">🏃</div>
+          <div class="val" id="activityVal">0 ккал</div>
+          <div class="lbl">Активність</div>
         </div>
       </div>
-      <div class="hero-side">
-        <div class="icon">🏃</div>
-        <div class="val" id="activityVal">0 ккал</div>
-        <div class="lbl">Активність</div>
+      <div class="hero-badges">
+        <div class="mini-badge">🏅 <b id="streakDays">1</b> день поспіль</div>
+        <div class="mini-badge" id="remainBadge">Залишок: <b>2 150 ккал</b></div>
       </div>
     </div>
-    <div class="streak-wrap">
-      <div class="streak-badge">🏅 <b id="streakDays">1</b> день поспіль</div>
+
+    <!-- Картка ваги та її зміни на головному екрані -->
+    <div class="weight-card" onclick="switchPage('stats')">
+      <div class="weight-left">
+        <div class="weight-icon">⚖️</div>
+        <div>
+          <div class="weight-lbl">Поточна вага</div>
+          <div class="weight-val" id="homeWeight">— кг</div>
+        </div>
+      </div>
+      <div id="homeWeightDelta" class="weight-delta flat">0.0 кг</div>
     </div>
 
     <div class="quick-bar">
-      <button class="quick-btn" onclick="openSearchModal('breakfast')" title="Додати продукт">➕</button>
-      <button class="quick-btn" onclick="scanBarcode()" title="Сканувати штрихкод">║▌║</button>
-      <button class="quick-btn" onclick="openProModal()" title="Фото-сканер AI">📷</button>
-      <button class="quick-btn" onclick="openActivityModal()" title="Додати активність">🏃</button>
+      <button class="quick-btn" onclick="openSearchModal('breakfast')">
+        <span class="qb-ic">➕</span><span class="qb-tx">Додати</span>
+      </button>
+      <button class="quick-btn" onclick="scanBarcode()">
+        <span class="qb-ic">║▌║</span><span class="qb-tx">Штрихкод</span>
+      </button>
+      <button class="quick-btn" onclick="handlePhotoScan()">
+        <span class="qb-ic">📷</span><span class="qb-tx">AI Фото</span>
+      </button>
+      <button class="quick-btn" onclick="openActivityModal()">
+        <span class="qb-ic">🏃</span><span class="qb-tx">Спорт</span>
+      </button>
     </div>
 
     <div class="card">
@@ -282,12 +774,15 @@
         <span id="nutArrow">▴</span>
       </div>
       <div class="nutrients-grid" id="nutrientsGrid"></div>
-      <div class="water-row">
-        <div style="font-size:13px;font-weight:700;">💧 Вода: <span id="waterVal">0</span> / 2000 мл</div>
-        <div style="display:flex;gap:6px;">
-          <button class="water-btn" onclick="addWater(-250)">-250</button>
-          <button class="water-btn" onclick="addWater(250)">+250 мл</button>
+      <div class="water-box">
+        <div class="water-row">
+          <div style="font-size:13px;font-weight:700;">💧 Вода: <span id="waterVal">0</span> / <span id="waterGoal">2000</span> мл</div>
+          <div style="display:flex;gap:6px;">
+            <button class="water-btn" onclick="addWater(-250)">-250</button>
+            <button class="water-btn" onclick="addWater(250)">+250 мл</button>
+          </div>
         </div>
+        <div class="water-track"><div id="waterFill" class="water-fill"></div></div>
       </div>
     </div>
 
@@ -306,7 +801,7 @@
     </div>
     <div class="card">
       <div class="card-head" style="margin-bottom:10px;"><span>Графік ваги (кг)</span></div>
-      <svg id="weightChart" viewBox="0 0 320 140" style="width:100%;height:140px;background:#fafafa;border-radius:12px;"></svg>
+      <svg id="weightChart" viewBox="0 0 320 140" style="width:100%;height:140px;background:#f8fafc;border-radius:14px;"></svg>
       <div id="weightEmpty" style="font-size:12px;color:var(--muted);margin-top:6px;">Внесіть вагу нижче, щоб побачити графік змін.</div>
     </div>
     <div class="card">
@@ -324,11 +819,11 @@
       <div class="metric-row"><label>Окружність стегна [см]</label><input id="m-thigh" type="number" step="0.1" placeholder="—" /></div>
       <div class="metric-row"><label>Окружність гомілки [см]</label><input id="m-calf" type="number" step="0.1" placeholder="—" /></div>
       <div class="metric-row"><label>Окружність руки [см]</label><input id="m-arm" type="number" step="0.1" placeholder="—" /></div>
-      <button class="btn-primary" style="margin-top:12px;" onclick="saveMetrics()">💾 Зберегти заміри</button>
+      <button class="btn-primary" style="margin-top:14px;" onclick="saveMetrics()">💾 Зберегти заміри та оновити калораж</button>
     </div>
   </div>
 
-  <!-- PAGE 3: БАЗА ПРОДУКТІВ / РЕЦЕПТИ / МОЇ СТРАВИ -->
+  <!-- PAGE 3: БАЗА ЇЖІ -->
   <div id="page-db" class="page">
     <div class="topbar">
       <h2 style="margin:0;font-size:20px;">🍴 База їжі</h2>
@@ -353,9 +848,10 @@
       <h2 style="margin:0;font-size:20px;">☰ Налаштування</h2>
     </div>
     <div class="card" style="text-align:center;">
-      <div style="font-size:18px;font-weight:800;margin-bottom:4px;">🥗 CaloLaba</div>
+      <div style="font-size:20px;font-weight:900;margin-bottom:4px;">🥗 CaloLaba</div>
       <div id="proStatusText" style="font-size:13px;color:var(--muted);margin-bottom:12px;">Перевірка статусу підписки...</div>
-      <button class="btn-primary" style="background:#f6c324;color:#2b2100;" onclick="openProModal()">👑 Керувати ПРЕМІУМ</button>
+      <div id="debugUid" style="font-size:11px;color:#94a3b8;margin-bottom:10px;"></div>
+      <button class="btn-primary" style="background:linear-gradient(135deg,#fcd34d,#f59e0b);color:#291a00;" onclick="openProModal()">👑 Керувати ПРЕМІУМ</button>
     </div>
     <div class="card">
       <div class="set-item" onclick="openAnalysisModal()">
@@ -464,15 +960,15 @@
   <div class="modal-bg" id="proModal" onclick="if(event.target===this)closeModal('proModal')">
     <div class="modal">
       <h3>👑 CaloLaba ПРЕМІУМ</h3>
-      <p style="font-size:13px;color:var(--muted);margin-top:0;">
+      <p id="proModalDesc" style="font-size:13px;color:var(--muted);margin-top:0;">
         • Відстеження <b>Цукру</b> та <b>Солі</b><br/>
         • Фото-сканер страв (AI) без лімітів<br/>
         • Жодної реклами та розширений аналіз раціону
       </p>
-      <button class="btn-primary" style="background:#f6c324;color:#2b2100;margin-bottom:8px;" onclick="buyPro('month')">
+      <button class="btn-primary" style="background:linear-gradient(135deg,#fcd34d,#f59e0b);color:#291a00;margin-bottom:8px;" onclick="buyPro('month')">
         ⭐ 1 місяць — 500 Stars
       </button>
-      <button class="btn-primary" style="background:#1c1f24;color:#fff;margin-bottom:8px;" onclick="buyPro('year')">
+      <button class="btn-primary" style="background:#0f172a;color:#fff;margin-bottom:8px;" onclick="buyPro('year')">
         💎 1 рік — 1800 Stars (вигідно)
       </button>
     </div>
@@ -482,14 +978,23 @@
   <div class="modal-bg" id="infoModal" onclick="if(event.target===this)closeModal('infoModal')">
     <div class="modal">
       <h3 id="infoTitle">Інформація</h3>
-      <div id="infoBody" style="font-size:14px;line-height:1.5;"></div>
+      <div id="infoBody" style="font-size:14px;line-height:1.6;"></div>
     </div>
   </div>
 
   <script>
     const tg = window.Telegram?.WebApp;
     if (tg) { tg.ready(); tg.expand(); }
-    const userId = tg?.initDataUnsafe?.user?.id || 1001;
+
+    // Надійне отримання user_id: Telegram WebApp -> URL параметр -> fallback 1001
+    function resolveUserId() {
+      if (tg?.initDataUnsafe?.user?.id) return Number(tg.initDataUnsafe.user.id);
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get("user_id")) return Number(urlParams.get("user_id"));
+      return 1001;
+    }
+    const userId = resolveUserId();
+    document.getElementById("debugUid").textContent = `Telegram ID: ${userId}`;
 
     const MEAL_META = [
       { key: "breakfast", title: "Сніданок", icon: "🥣" },
@@ -513,6 +1018,13 @@
 
     const dp = document.getElementById("datePicker");
     dp.value = new Date().toISOString().slice(0, 10);
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      setTimeout(() => t.classList.remove("show"), 2200);
+    }
 
     function openModal(id) { document.getElementById(id).classList.add("open"); }
     function closeModal(id) { document.getElementById(id).classList.remove("open"); }
@@ -547,40 +1059,76 @@
       const { user, totals, meals } = dayData;
       const eaten = Math.round(totals.kcal);
       const goal = Math.round(user.daily_kcal_goal || 2150);
+      const act = Math.round(totals.activity_kcal || 0);
+      const remain = Math.max(0, goal - eaten + act);
       const pct = goal ? Math.round((eaten / goal) * 100) : 0;
 
       document.getElementById("eatenVal").textContent = `${eaten} ккал`;
-      document.getElementById("activityVal").textContent = `${Math.round(totals.activity_kcal)} ккал`;
+      document.getElementById("activityVal").textContent = `${act} ккал`;
       document.getElementById("ringMainVal").textContent = eaten.toLocaleString("uk-UA");
       document.getElementById("ringGoalVal").textContent = `/ ${goal.toLocaleString("uk-UA")} ккал`;
-      document.getElementById("ringPct").textContent = `${pct} %`;
+      const pctEl = document.getElementById("ringPct");
+      pctEl.textContent = `${pct} %`;
+      pctEl.style.background = pct > 105 ? "#ef4444" : "#f59e0b";
       document.getElementById("streakDays").textContent = user.streak_days || 1;
-      document.getElementById("waterVal").textContent = totals.water_ml || 0;
-      document.getElementById("proStatusText").textContent = user.is_pro ? "✅ Активна підписка ПРЕМІУМ" : "Безкоштовний тариф";
+      document.getElementById("remainBadge").innerHTML = `Залишок: <b>${remain.toLocaleString("uk-UA")} ккал</b>`;
 
-      renderRing(document.getElementById("mainRing"), pct, pct > 105 ? "#dc3545" : "#f5b400");
+      // Water
+      const waterMl = totals.water_ml || 0;
+      const waterGoal = user.water_goal_ml || 2000;
+      document.getElementById("waterVal").textContent = waterMl;
+      document.getElementById("waterGoal").textContent = waterGoal;
+      document.getElementById("waterFill").style.width = `${Math.min(100, (waterMl / waterGoal) * 100)}%`;
+
+      // PRO UI
+      const isPro = Boolean(user.is_pro);
+      document.getElementById("proStatusText").textContent = isPro ? "✅ Активна підписка ПРЕМІУМ" : "Безкоштовний тариф";
+      const topPro = document.getElementById("topProBtn");
+      if (isPro) {
+        topPro.textContent = "👑 PRO";
+        topPro.classList.add("active-pro");
+      } else {
+        topPro.textContent = "👑 ПРЕМІУМ";
+        topPro.classList.remove("active-pro");
+      }
+
+      // Weight card on Home
+      const wEl = document.getElementById("homeWeight");
+      const wdEl = document.getElementById("homeWeightDelta");
+      if (user.weight != null) {
+        wEl.textContent = `${user.weight} кг`;
+        const d = Number(user.weight_delta || 0);
+        wdEl.textContent = d > 0 ? `+${d.toFixed(1)} кг` : `${d.toFixed(1)} кг`;
+        wdEl.className = "weight-delta " + (d < 0 ? "down" : d > 0 ? "up" : "flat");
+      } else {
+        wEl.textContent = "— кг";
+        wdEl.textContent = "Додати";
+        wdEl.className = "weight-delta flat";
+      }
+
+      renderRing(document.getElementById("mainRing"), pct, pct > 105 ? "#ef4444" : "#f59e0b");
 
       const nuts = [
         { title: "Білки", val: totals.protein, goal: user.protein_goal, locked: false },
         { title: "Вуглеводи", val: totals.carbs, goal: user.carbs_goal, locked: false },
         { title: "Жири", val: totals.fat, goal: user.fat_goal, locked: false },
         { title: "Волокна", val: totals.fiber, goal: user.fiber_goal, locked: false },
-        { title: "Цукор", val: totals.sugar, goal: user.sugar_goal, locked: !user.is_pro },
-        { title: "Сіль", val: totals.salt, goal: user.salt_goal, locked: !user.is_pro }
+        { title: "Цукор", val: totals.sugar, goal: user.sugar_goal, locked: !isPro },
+        { title: "Сіль", val: totals.salt, goal: user.salt_goal, locked: !isPro }
       ];
 
       document.getElementById("nutrientsGrid").innerHTML = nuts.map(n => {
         if (n.locked) {
           return `<div class="nut-item" onclick="openProModal()">
             <div class="nut-title">${n.title}</div>
-            <div class="nut-val" style="color:#1c1f24;">?</div>
-            <div class="nut-ring" style="background:#f3f4f6;border-radius:50%;">🔒</div>
-            <div class="lock-crown">👑</div>
+            <div class="nut-val" style="color:#111827;">?</div>
+            <div class="nut-ring" style="background:#f1f5f9;border-radius:50%;">🔒</div>
+            <div class="lock-crown">👑 PRO</div>
           </div>`;
         }
         const p = n.goal ? Math.round((n.val / n.goal) * 100) : 0;
         const over = p > 100;
-        const col = over ? "#dc3545" : "#f5b400";
+        const col = over ? "#ef4444" : "#f59e0b";
         const circ = 2 * Math.PI * 22;
         const off = circ * (1 - Math.min(100, p) / 100);
         return `<div class="nut-item">
@@ -588,9 +1136,9 @@
           <div class="nut-val ${over ? "over" : ""}">${n.val} г</div>
           <div class="nut-ring">
             <svg viewBox="0 0 54 54">
-              <circle cx="27" cy="27" r="22" fill="none" stroke="#eee" stroke-width="5"/>
-              <circle cx="27" cy="27" r="22" fill="none" stroke="${col}" stroke-width="5"
-                      stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${off}"/>
+              <circle cx="27" cy="27" r="22" fill="none" stroke="#f1f5f9" stroke-width="5"/>
+              <circle class="prog" cx="27" cy="27" r="22" fill="none" stroke="${col}" stroke-width="5"
+                stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${off}"/>
             </svg>
             <span>${p}%</span>
           </div>
@@ -616,7 +1164,7 @@
         return `<div class="meal-card">
           <div class="meal-head">
             <div class="meal-left">
-              <span style="font-size:18px;">${m.icon}</span>
+              <span style="font-size:20px;">${m.icon}</span>
               <div>
                 <div class="meal-title">${m.title}</div>
                 <div class="meal-kcal">${sumKcal} ккал</div>
@@ -627,6 +1175,14 @@
           ${rowsHtml}
         </div>`;
       }).join("");
+    }
+
+    function handlePhotoScan() {
+      if (dayData?.user?.is_pro) {
+        showToast("Надішліть фото страви у чат із ботом CaloLaba 📷");
+      } else {
+        openProModal();
+      }
     }
 
     function toggleNutrients() {
@@ -671,22 +1227,25 @@
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ user_id: userId, entry_ids: ids })
         });
+        showToast("Видалено 🗑");
       } else if (action === "move") {
         await fetch("/api/food/bulk/move", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ user_id: userId, entry_ids: ids, target_meal_type: "dinner" })
         });
+        showToast("Переміщено у вечерю ➜");
       } else if (action === "copy") {
         await fetch("/api/food/bulk/copy", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ user_id: userId, entry_ids: ids, target_meal_type: "breakfast", target_date: dp.value })
         });
+        showToast("Скопійовано 📋");
       } else if (action === "save-dishes") {
         await fetch("/api/food/bulk/save-dishes", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ user_id: userId, entry_ids: ids })
         });
-        alert("Збережено в «Мої страви»!");
+        showToast("Збережено в «Мої страви»!");
       }
       loadDay();
     }
@@ -746,6 +1305,11 @@
           document.getElementById("manualName").value = data.item.name;
           document.getElementById("manualGrams").value = 100;
           recalcFromBase();
+          if (data.is_fallback) {
+            showToast("⚠️ AI тимчасово недоступний, підставлено базову оцінку");
+          } else {
+            showToast("✨ КБЖУ розраховано через AI");
+          }
         } else {
           alert("Не вдалося розпізнати через AI. Заповніть вручну нижче.");
         }
@@ -806,6 +1370,7 @@
       document.getElementById("manualName").value = "";
       document.getElementById("searchQuery").value = "";
       closeModal("searchModal");
+      showToast("✅ Додано в раціон");
       loadDay();
     }
 
@@ -859,7 +1424,7 @@
 
     async function aiLookupFromDb() {
       const q = (document.getElementById("dbSearchInput").value || "").trim();
-      if (!q) { alert("Спочатку введіть назву продукту або страви у поле пошуку."); return; }
+      if (!q) { showToast("Введіть назву продукту у поле пошуку"); return; }
       const res = await fetch("/api/foods/ai-lookup", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query: q })
@@ -903,7 +1468,8 @@
       });
       const data = await res.json();
       renderWeightChart((data.items || []).filter(x => x.weight != null));
-      alert("Заміри збережено!");
+      await loadDay();
+      showToast("💾 Заміри збережено, калораж оновлено!");
     }
 
     function renderWeightChart(pts) {
@@ -922,11 +1488,11 @@
       });
       const line = coords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x},${c.y}`).join(" ");
       svg.innerHTML = `
-        <path d="${line}" fill="none" stroke="#ff7a2f" stroke-width="3" stroke-linecap="round"/>
+        <path d="${line}" fill="none" stroke="#f97316" stroke-width="3" stroke-linecap="round"/>
         ${coords.map(c => `
-          <circle cx="${c.x}" cy="${c.y}" r="4.5" fill="#ff7a2f"/>
-          <text x="${c.x}" y="${c.y - 8}" font-size="10" text-anchor="middle" fill="#1c1f24">${c.v}</text>
-          <text x="${c.x}" y="${h - 6}" font-size="9" text-anchor="middle" fill="#6b7280">${c.d}</text>
+          <circle cx="${c.x}" cy="${c.y}" r="5" fill="#f97316" stroke="#fff" stroke-width="2"/>
+          <text x="${c.x}" y="${c.y - 9}" font-size="10" font-weight="700" text-anchor="middle" fill="#0f172a">${c.v}</text>
+          <text x="${c.x}" y="${h - 6}" font-size="9" text-anchor="middle" fill="#64748b">${c.d}</text>
         `).join("")}`;
     }
 
@@ -942,6 +1508,7 @@
         })
       });
       closeModal("activityModal");
+      showToast("🏃 Активність додано!");
       loadDay();
     }
 
@@ -953,7 +1520,16 @@
       loadDay();
     }
 
-    function openProModal() { openModal("proModal"); }
+    function openProModal() {
+      const desc = document.getElementById("proModalDesc");
+      if (dayData?.user?.is_pro) {
+        desc.innerHTML = "✅ У тебе вже активна підписка <b>ПРЕМІУМ</b> (Цукор, Сіль, AI-фотосканер без обмежень)!";
+      } else {
+        desc.innerHTML = "• Відстеження <b>Цукру</b> та <b>Солі</b><br/>• Фото-сканер страв (AI) без лімітів<br/>• Жодної реклами та розширений аналіз раціону";
+      }
+      openModal("proModal");
+    }
+
     async function buyPro(plan) {
       const res = await fetch("/api/payments/create-invoice", {
         method: "POST", headers: { "Content-Type": "application/json" },

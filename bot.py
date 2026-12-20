@@ -13,6 +13,9 @@ from database import init_db, get_day_summary, add_food_entry, set_user_pro
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
+if WEBAPP_URL and not WEBAPP_URL.startswith(("http://", "https://")):
+    WEBAPP_URL = f"https://{WEBAPP_URL}"
+
 ADMIN_IDS = {
     int(x.strip())
     for x in os.getenv("ADMIN_IDS", "").split(",")

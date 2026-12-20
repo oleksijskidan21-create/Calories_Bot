@@ -25,7 +25,7 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip()
+GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant").strip()
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip()
@@ -47,7 +47,7 @@ def _extract_json(raw: str) -> dict | None:
         return None
 
 
-async def _call_gemini(parts: list[dict], timeout: float = 20.0) -> dict | None:
+async def _call_gemini(parts: list[dict], timeout: float = 25.0) -> dict | None:
     if not GEMINI_API_KEY:
         return None
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
@@ -59,21 +59,23 @@ async def _call_gemini(parts: list[dict], timeout: float = 20.0) -> dict | None:
             "responseMimeType": "application/json",
         },
     }
-    try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            r = await client.post(url, json=payload)
-            if r.status_code != 200:
+    for attempt in range(2):
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                r = await client.post(url, json=payload)
+                if r.status_code == 200:
+                    data = r.json()
+                    text = data["candidates"][0]["content"]["parts"][0]["text"]
+                    return _extract_json(text)
                 print(f"GEMINI HTTP {r.status_code}: {r.text[:300]}", flush=True)
-                return None
-            data = r.json()
-            text = data["candidates"][0]["content"]["parts"][0]["text"]
-            return _extract_json(text)
-    except Exception as e:
-        print("GEMINI ERROR:", repr(e), flush=True)
-        return None
+                if r.status_code not in (500, 502, 503, 504):
+                    return None
+        except Exception as e:
+            print(f"GEMINI ERROR (attempt {attempt + 1}):", repr(e), flush=True)
+    return None
 
 
-async def _call_groq_text(prompt: str, timeout: float = 15.0) -> dict | None:
+async def _call_groq_text(prompt: str, timeout: float = 18.0) -> dict | None:
     if not GROQ_API_KEY:
         return None
     try:
@@ -127,17 +129,19 @@ async def _call_openai(messages: list[dict], timeout: float = 20.0) -> dict | No
 async def analyze_food_text_ai(text: str) -> dict:
     prompt = f"Оціни КБЖУ, клітковину (fiber), цукор (sugar) і сіль (salt) для: {text}"
 
-    # 1. Gemini (из Railway)
-    parsed = await _call_gemini([{"text": prompt}], timeout=15.0)
+    # 1. Gemini (основний)
+    parsed = await _call_gemini([{"text": prompt}], timeout=25.0)
     if parsed:
+        parsed["_is_fallback"] = False
         return parsed
 
-    # 2. Groq (резерв, из Railway)
-    parsed = await _call_groq_text(prompt, timeout=15.0)
+    # 2. Groq (резерв)
+    parsed = await _call_groq_text(prompt, timeout=18.0)
     if parsed:
+        parsed["_is_fallback"] = False
         return parsed
 
-    # 3. OpenAI (если когда-нибудь добавишь ключ)
+    # 3. OpenAI (якщо заданий ключ з балансом)
     parsed = await _call_openai(
         [
             {"role": "system", "content": SYSTEM_PROMPT},
@@ -146,10 +150,12 @@ async def analyze_food_text_ai(text: str) -> dict:
         timeout=15.0,
     )
     if parsed:
+        parsed["_is_fallback"] = False
         return parsed
 
     res = estimate_macros_fallback(text)
     res["advice"] = "Оцінено локально; перевірте КБЖУ за потреби."
+    res["_is_fallback"] = True
     return res
 
 
@@ -157,7 +163,7 @@ async def analyze_food_photo_ai(image_bytes: bytes, caption: str = "") -> dict:
     b64 = base64.b64encode(image_bytes).decode("utf-8")
     prompt = f"Визнач страву та КБЖУ, клітковину (fiber), цукор (sugar) і сіль (salt) по фото. Коментар: {caption}"
 
-    # 1. Gemini Vision (из Railway)
+    # 1. Gemini Vision
     parsed = await _call_gemini(
         [
             {"text": prompt},
@@ -166,6 +172,7 @@ async def analyze_food_photo_ai(image_bytes: bytes, caption: str = "") -> dict:
         timeout=25.0,
     )
     if parsed:
+        parsed["_is_fallback"] = False
         return parsed
 
     # 2. OpenAI Vision (резерв)
@@ -183,8 +190,10 @@ async def analyze_food_photo_ai(image_bytes: bytes, caption: str = "") -> dict:
         timeout=25.0,
     )
     if parsed:
+        parsed["_is_fallback"] = False
         return parsed
 
     res = estimate_macros_fallback(caption or "Страва з фото")
     res["advice"] = "Не вдалося розпізнати фото через AI, додано приблизну оцінку."
+    res["_is_fallback"] = True
     return res

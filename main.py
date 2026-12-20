@@ -35,7 +35,7 @@ ADMIN_IDS = {
     if x.strip().isdigit()
 }
 
-# Розширена вбудована українська база (популярні продукти, напої, страви, рецепти)
+# Розширена вбудована українська база
 EXTRA_SEED_FOODS = [
     # Напої
     {"name": "Чай з імбиром та лимоном", "category": "product", "kcal": 5, "protein": 0.1, "carbs": 1.1, "fat": 0.0, "fiber": 0.1, "sugar": 0.5, "salt": 0.0},
@@ -49,7 +49,7 @@ EXTRA_SEED_FOODS = [
     {"name": "Вода з лимоном", "category": "product", "kcal": 3, "protein": 0.0, "carbs": 0.8, "fat": 0.0, "fiber": 0.1, "sugar": 0.2, "salt": 0.0},
     {"name": "Узвар без цукру", "category": "product", "kcal": 18, "protein": 0.2, "carbs": 4.3, "fat": 0.0, "fiber": 0.3, "sugar": 3.5, "salt": 0.0},
     {"name": "Компот ягідний", "category": "product", "kcal": 35, "protein": 0.1, "carbs": 8.6, "fat": 0.0, "fiber": 0.2, "sugar": 7.8, "salt": 0.0},
-    # Фрукти та горіхи (як на скріншотах)
+    # Фрукти та горіхи
     {"name": "Яблуко чемпіон", "category": "product", "kcal": 47, "protein": 0.4, "carbs": 11.8, "fat": 0.4, "fiber": 2.0, "sugar": 9.8, "salt": 0.0},
     {"name": "Яблуко Голден", "category": "product", "kcal": 66, "protein": 0.3, "carbs": 15.0, "fat": 0.2, "fiber": 2.4, "sugar": 10.5, "salt": 0.0},
     {"name": "Яблуко Гала", "category": "product", "kcal": 54, "protein": 0.3, "carbs": 13.0, "fat": 0.2, "fiber": 2.2, "sugar": 10.0, "salt": 0.0},
@@ -72,7 +72,7 @@ EXTRA_SEED_FOODS = [
     {"name": "Хліб цільнозерновий", "category": "product", "kcal": 247, "protein": 10.5, "carbs": 42.0, "fat": 3.4, "fiber": 6.8, "sugar": 4.0, "salt": 1.1},
     {"name": "Сметана 15%", "category": "product", "kcal": 158, "protein": 2.6, "carbs": 3.6, "fat": 15.0, "fiber": 0.0, "sugar": 3.6, "salt": 0.1},
     {"name": "Йогурт грецький 2%", "category": "product", "kcal": 73, "protein": 9.5, "carbs": 3.8, "fat": 2.0, "fiber": 0.0, "sugar": 3.6, "salt": 0.1},
-    # Рецепти та страви (як на скріншотах)
+    # Рецепти та страви
     {"name": "Курячі стегенця з імбиром та апельсином", "category": "recipe", "kcal": 157, "protein": 13.0, "carbs": 3.0, "fat": 10.0, "fiber": 1.0, "sugar": 2.0, "salt": 0.6},
     {"name": "Курячі гомілки медово-гірчичні", "category": "recipe", "kcal": 185, "protein": 15.0, "carbs": 3.0, "fat": 16.0, "fiber": 0.2, "sugar": 2.5, "salt": 0.7},
     {"name": "Салат з мідіями та апельсинами", "category": "recipe", "kcal": 110, "protein": 6.0, "carbs": 6.0, "fat": 7.0, "fiber": 2.0, "sugar": 3.5, "salt": 0.5},
@@ -91,8 +91,12 @@ EXTRA_SEED_FOODS = [
     {"name": "Салат Цезар з куркою", "category": "dish", "kcal": 158, "protein": 12.0, "carbs": 5.5, "fat": 9.8, "fiber": 1.2, "sugar": 1.1, "salt": 0.7},
 ]
 
-# Просте сховище замірів тіла в пам'яті (за бажанням переноситься у PostgreSQL/SQLite)
 USER_METRICS_STORE: dict[int, list[dict]] = {}
+
+
+def _calc_kcal_from_weight(weight: float, height: float = 175.0, age: int = 30, factor: float = 1.375) -> float:
+    bmr = 10 * weight + 6.25 * height - 5 * age + 5
+    return round(bmr * factor)
 
 
 @asynccontextmanager
@@ -265,6 +269,7 @@ async def api_ai_lookup(req: AiLookupReq):
         return {"ok": False, "error": "Empty query"}
     try:
         data = await analyze_food_text_ai(f"{q} 100 г")
+        is_fallback = bool(data.pop("_is_fallback", False))
         grams = float(data.get("grams") or 100) or 100.0
         scale = 100.0 / grams
         item = {
@@ -277,13 +282,15 @@ async def api_ai_lookup(req: AiLookupReq):
             "fiber": round(float(data.get("fiber") or 0) * scale, 1),
             "sugar": round(float(data.get("sugar") or 0) * scale, 1),
             "salt": round(float(data.get("salt") or 0) * scale, 2),
-            "source": "ai",
+            "source": "fallback" if is_fallback else "ai",
         }
-        try:
-            await upsert_catalog_food(item)
-        except Exception:
-            pass
-        return {"ok": True, "item": item}
+        # НЕ засмічуємо базу, якщо AI повернув локальну заглушку
+        if not is_fallback:
+            try:
+                await upsert_catalog_food(item)
+            except Exception:
+                pass
+        return {"ok": True, "item": item, "is_fallback": is_fallback}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
@@ -315,6 +322,21 @@ async def api_get_day(user_id: int = 1001, log_date: Optional[str] = None):
     data = await get_day_summary(user_id, d)
     if user_id in ADMIN_IDS:
         data["user"]["is_pro"] = True
+
+    metrics = USER_METRICS_STORE.get(user_id, [])
+    if metrics:
+        last = metrics[-1]
+        prev = metrics[-2] if len(metrics) >= 2 else None
+        w = last.get("weight")
+        delta = round(float(w) - float(prev["weight"]), 1) if (w is not None and prev and prev.get("weight") is not None) else 0.0
+        data["user"]["weight"] = w
+        data["user"]["weight_delta"] = delta
+        if w:
+            data["user"]["daily_kcal_goal"] = _calc_kcal_from_weight(float(w))
+    else:
+        data["user"]["weight"] = None
+        data["user"]["weight_delta"] = 0.0
+
     return data
 
 
