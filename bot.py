@@ -67,10 +67,8 @@ async def handle_photo(message: Message):
     }
     await add_food_entry(message.from_user.id, entry)
     await wait_msg.edit_text(
-        f"✅ Додано: <b>{entry['name']}</b> ({entry['portion_label']})
-"
-        f"🔥 {round(entry['kcal'])} ккал · Б {entry['protein']} · В {entry['carbs']} · Ж {entry['fat']}
-"
+        f"✅ Додано: <b>{entry['name']}</b> ({entry['portion_label']})\n"
+        f"🔥 {round(entry['kcal'])} ккал · Б {entry['protein']} · В {entry['carbs']} · Ж {entry['fat']}\n"
         f"💡 {res.get('advice', '')}",
         parse_mode="HTML",
         reply_markup=build_webapp_kb(message.from_user.id),
@@ -98,10 +96,8 @@ async def handle_text(message: Message):
     }
     await add_food_entry(message.from_user.id, entry)
     await wait_msg.edit_text(
-        f"✅ Додано: <b>{entry['name']}</b> ({entry['portion_label']})
-"
-        f"🔥 {round(entry['kcal'])} ккал · Б {entry['protein']} · В {entry['carbs']} · Ж {entry['fat']}
-"
+        f"✅ Додано: <b>{entry['name']}</b> ({entry['portion_label']})\n"
+        f"🔥 {round(entry['kcal'])} ккал · Б {entry['protein']} · В {entry['carbs']} · Ж {entry['fat']}\n"
         f"💡 {res.get('advice', '')}",
         parse_mode="HTML",
         reply_markup=build_webapp_kb(message.from_user.id),
