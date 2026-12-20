@@ -1,36 +1,39 @@
 import asyncio
+import base64
+import json
 import os
 from datetime import date, datetime
 from typing import Optional
 
+import httpx
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart, Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import (
+    BotCommand,
     Message,
     CallbackQuery,
     InlineKeyboardMarkup,
     InlineKeyboardButton,
-    WebAppInfo,
     PreCheckoutQuery,
 )
 
-from ai_nutrition import analyze_food_text_ai, analyze_food_photo_ai
+from ai_nutrition import analyze_food_photo_ai
 from database import (
     init_db,
     ensure_user,
     get_day_summary,
     add_food_entry,
+    add_water,
+    bulk_delete_entries,
     set_user_pro,
     save_user_metrics,
     save_user_profile,
-    get_user_profile,
 )
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
-WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip().rstrip("/")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
 
@@ -59,15 +62,6 @@ class Onboarding(StatesGroup):
     activity = State()
 
 
-def build_webapp_kb(user_id: int) -> InlineKeyboardMarkup:
-    url = f"{WEBAPP_URL}?user_id={user_id}" if WEBAPP_URL else f"https://example.com?user_id={user_id}"
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="🥗 Відкрити CaloLaba", web_app=WebAppInfo(url=url))]
-        ]
-    )
-
-
 def make_color_bar(val: float, goal: float, length: int = 10) -> str:
     if goal <= 0:
         return "⬜" * length
@@ -83,11 +77,10 @@ def make_color_bar(val: float, goal: float, length: int = 10) -> str:
 
 
 def calc_daily_norms(gender: str, age: int, height: float, weight: float, factor: float) -> dict:
-    # Mifflin-St Jeor
     s = 5 if gender == "m" else -161
     bmr = 10 * weight + 6.25 * height - 5 * age + s
     tdee = bmr * factor
-    kcal = round(max(1400, tdee - 500))  # помірний дефіцит
+    kcal = round(max(1400, tdee - 500))
     protein = round(weight * 1.5)
     fat = round(weight * 0.65)
     carbs = round(max(50, (kcal - protein * 4 - fat * 9) / 4))
@@ -107,7 +100,60 @@ async def send_sticker_safe(message_or_cb, key: str):
         pass
 
 
-async def format_meal_response(user_id: int, entry: dict) -> str:
+# ==========================================================
+# AI-РОЗБІР ТЕКСТУ ТА ГОЛОСУ ПО ОКРЕМИХ ПРОДУКТАХ (GEMINI)
+# ==========================================================
+async def parse_food_items_gemini(text: str = "", audio_bytes: Optional[bytes] = None, mime_type: str = "audio/ogg") -> Optional[dict]:
+    """
+    Розбирає текст або голосове повідомлення на ОКРЕМІ продукти.
+    Повертає JSON: {"transcript": "...", "items": [{"title": ..., "grams": ..., "calories": ..., "protein": ..., "carbs": ..., "fat": ..., "fiber": ..., "sugar": ..., "salt": ...}]}
+    """
+    if not GEMINI_API_KEY:
+        return None
+
+    prompt = (
+        "Ти дієтолог. Розбий повідомлення користувача про їжу на ОКРЕМІ продукти/страви. "
+        "Ніколи не об'єднуй різні страви в один рядок! Кожен продукт має бути окремим елементом масиву items. "
+        "Якщо вагу продукту вказано — використовуй саме її (наприклад, 45 г шоколаду = ~238 ккал, а не 100 г). "
+        "Якщо вагу не вказано — оціни стандартну порцію. "
+        "Поверни ЛИШЕ валідний JSON без markdown-обгорток у форматі: "
+        '{"transcript": "дослівний текст або порожньо", '
+        '"items": [{"title": "Назва продукту", "grams": число, "calories": число, '
+        '"protein": число, "carbs": число, "fat": число, "fiber": число, "sugar": число, "salt": число}]}.'
+    )
+
+    parts = [{"text": prompt}]
+    if text:
+        parts.append({"text": f"Повідомлення користувача: {text}"})
+    if audio_bytes:
+        b64_audio = base64.b64encode(audio_bytes).decode("utf-8")
+        parts.append({"inline_data": {"mime_type": mime_type, "data": b64_audio}})
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+    payload = {
+        "contents": [{"parts": parts}],
+        "generationConfig": {"responseMimeType": "application/json"},
+    }
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(url, json=payload)
+            if resp.status_code != 200:
+                return None
+            raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+            if raw_text.startswith("```"):
+                raw_text = raw_text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+            data = json.loads(raw_text)
+            if isinstance(data, dict) and isinstance(data.get("items"), list) and data["items"]:
+                return data
+            # Якщо модель повернула один об'єкт замість масиву
+            if isinstance(data, dict) and data.get("title"):
+                return {"transcript": data.get("transcript", text), "items": [data]}
+    except Exception:
+        pass
+    return None
+
+
+async def format_multi_meal_response(user_id: int, entries: list[dict], transcript: str = "") -> str:
     today_str = date.today().isoformat()
     summary = await get_day_summary(user_id, today_str)
     totals = summary["totals"]
@@ -123,74 +169,53 @@ async def format_meal_response(user_id: int, entry: dict) -> str:
     f_pct = round((totals["fat"] / f_goal) * 100) if f_goal else 0
     c_pct = round((totals["carbs"] / c_goal) * 100) if c_goal else 0
 
-    return (
-        f"✅ <b>Прийом їжі записано!</b>\n\n"
-        f"{entry['name']} {entry['portion_label']}. "
-        f"Ккал {round(entry['kcal'])}, Б: {entry['protein']}г, Ж: {entry['fat']}г, В: {entry['carbs']}г\n\n"
-        f"📊 <b>Підсумки прийому їжі:</b>\n"
-        f"🔥 Ккал:   {round(entry['kcal'])}\n"
-        f"🥩 Білки:  {entry['protein']} г\n"
-        f"🥑 Жири:   {entry['fat']} г\n"
-        f"🍚 Вугл:   {entry['carbs']} г\n\n"
-        f"🗓 <b>Огляд за день:</b>\n"
-        f"🔥 Ккал:  [{make_color_bar(totals['kcal'], k_goal)}] {round(totals['kcal'])}/{round(k_goal)} ({k_pct}%)\n"
-        f"🥩 Білки: [{make_color_bar(totals['protein'], p_goal)}] {round(totals['protein'])}/{round(p_goal)} ({p_pct}%)\n"
-        f"🥑 Жири:  [{make_color_bar(totals['fat'], f_goal)}] {round(totals['fat'])}/{round(f_goal)} ({f_pct}%)\n"
+    lines = []
+    if transcript:
+        lines.append(f"<i>«{transcript}»</i>
+")
+    lines.append("✅ <b>Прийом їжі записано!</b>
+")
+
+    meal_kcal = 0.0
+    meal_p = 0.0
+    meal_f = 0.0
+    meal_c = 0.0
+
+    for e in entries:
+        lines.append(
+            f"{e['name']} {e['portion_label']}. "
+            f"Ккал {round(e['kcal'])}, Б: {e['protein']:.1f}г, Ж: {e['fat']:.1f}г, В: {e['carbs']:.1f}г"
+        )
+        meal_kcal += e["kcal"]
+        meal_p += e["protein"]
+        meal_f += e["fat"]
+        meal_c += e["carbs"]
+
+    lines.append(
+        f"
+📊 <b>Підсумки прийому їжі:</b>
+"
+        f"🔥 Ккал:   {round(meal_kcal)}
+"
+        f"🥩 Білки:  {meal_p:.1f} г
+"
+        f"🥑 Жири:   {meal_f:.1f} г
+"
+        f"🍚 Вугл:   {meal_c:.1f} г
+
+"
+        f"🗓 <b>Огляд за день:</b>
+"
+        f"🔥 Ккал:  [{make_color_bar(totals['kcal'], k_goal)}] {round(totals['kcal'])}/{round(k_goal)} ({k_pct}%)
+"
+        f"🥩 Білки: [{make_color_bar(totals['protein'], p_goal)}] {round(totals['protein'])}/{round(p_goal)} ({p_pct}%)
+"
+        f"🥑 Жири:  [{make_color_bar(totals['fat'], f_goal)}] {round(totals['fat'])}/{round(f_goal)} ({f_pct}%)
+"
         f"🍚 Вугл:  [{make_color_bar(totals['carbs'], c_goal)}] {round(totals['carbs'])}/{round(c_goal)} ({c_pct}%)"
     )
-
-
-def build_meal_result_kb(user_id: int) -> InlineKeyboardMarkup:
-    url = f"{WEBAPP_URL}?user_id={user_id}" if WEBAPP_URL else f"https://example.com?user_id={user_id}"
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="✏️ Виправити", web_app=WebAppInfo(url=url))],
-            [InlineKeyboardButton(text="🥗 Відкрити CaloLaba", web_app=WebAppInfo(url=url))],
-        ]
-    )
-
-
-async def analyze_voice_gemini(audio_bytes: bytes, mime_type: str = "audio/ogg") -> Optional[dict]:
-    """Розпізнає голосове повідомлення та одразу рахує КБЖУ через Gemini API."""
-    if not GEMINI_API_KEY:
-        return None
-    import base64
-    import json
-    import httpx
-
-    b64_audio = base64.b64encode(audio_bytes).decode("utf-8")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
-    prompt = (
-        "Прослухай аудіо, де користувач називає, що він з'їв або випив. "
-        "Поверни ЛИШЕ валідний JSON без markdown-обгорток із полями: "
-        '{"transcript": "дослівний текст", "title": "коротка назва страви", '
-        '"grams": число_грамів, "calories": число_ккал, "protein": число, '
-        '"carbs": число, "fat": число, "fiber": число, "sugar": число, "salt": число}. '
-        "Якщо вагу не вказано, оціни стандартну порцію."
-    )
-    payload = {
-        "contents": [
-            {
-                "parts": [
-                    {"text": prompt},
-                    {"inline_data": {"mime_type": mime_type, "data": b64_audio}},
-                ]
-            }
-        ],
-        "generationConfig": {"responseMimeType": "application/json"},
-    }
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.post(url, json=payload)
-            if resp.status_code != 200:
-                return None
-            data = resp.json()
-            raw_text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-            if raw_text.startswith("```"):
-                raw_text = raw_text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
-            return json.loads(raw_text)
-    except Exception:
-        return None
+    return "
+".join(lines)
 
 
 # ==========================================================
@@ -199,8 +224,124 @@ async def analyze_voice_gemini(audio_bytes: bytes, mime_type: str = "audio/ogg")
 @dp.message(F.sticker)
 async def get_sticker_id(message: Message):
     await message.answer(
-        f"🆔 <b>file_id цього стікера:</b>\n<code>{message.sticker.file_id}</code>\n\n"
+        f"🆔 <b>file_id цього стікера:</b>
+<code>{message.sticker.file_id}</code>
+
+"
         f"Встав його у словник <code>STICKERS</code> у файлі <code>bot.py</code>.",
+        parse_mode="HTML",
+    )
+
+
+# ==========================================================
+# ШВИДКІ КОМАНДИ БОТА (/summary, /water, /cancel_lm, /pro, /help)
+# ==========================================================
+@dp.message(Command("summary"))
+async def cmd_summary(message: Message):
+    user_id = message.from_user.id
+    today_str = date.today().isoformat()
+    summary = await get_day_summary(user_id, today_str)
+    totals = summary["totals"]
+    user = summary["user"]
+
+    k_goal = float(user.get("daily_kcal_goal") or 2150)
+    p_goal = float(user.get("protein_goal") or 140)
+    f_goal = float(user.get("fat_goal") or 70)
+    c_goal = float(user.get("carbs_goal") or 220)
+    w_ml = totals.get("water_ml", 0)
+    w_goal = user.get("water_goal_ml", 2000)
+
+    k_pct = round((totals["kcal"] / k_goal) * 100) if k_goal else 0
+    p_pct = round((totals["protein"] / p_goal) * 100) if p_goal else 0
+    f_pct = round((totals["fat"] / f_goal) * 100) if f_goal else 0
+    c_pct = round((totals["carbs"] / c_goal) * 100) if c_goal else 0
+
+    await message.answer(
+        f"📊 <b>Підсумок за сьогодні ({today_str}):</b>
+
+"
+        f"🔥 Ккал:  [{make_color_bar(totals['kcal'], k_goal)}] {round(totals['kcal'])}/{round(k_goal)} ({k_pct}%)
+"
+        f"🥩 Білки: [{make_color_bar(totals['protein'], p_goal)}] {round(totals['protein'])}/{round(p_goal)} ({p_pct}%)
+"
+        f"🥑 Жири:  [{make_color_bar(totals['fat'], f_goal)}] {round(totals['fat'])}/{round(f_goal)} ({f_pct}%)
+"
+        f"🍚 Вугл:  [{make_color_bar(totals['carbs'], c_goal)}] {round(totals['carbs'])}/{round(c_goal)} ({c_pct}%)
+"
+        f"💧 Вода:  {w_ml} / {w_goal} мл",
+        parse_mode="HTML",
+    )
+
+
+@dp.message(Command("water"))
+async def cmd_water(message: Message):
+    today_str = date.today().isoformat()
+    new_ml = await add_water(message.from_user.id, today_str, 250)
+    await message.answer(f"💧 Додано +250 мл води!
+Сьогодні випито: <b>{new_ml} мл</b>.", parse_mode="HTML")
+
+
+@dp.message(Command("cancel_lm"))
+async def cmd_cancel_last_meal(message: Message):
+    user_id = message.from_user.id
+    today_str = date.today().isoformat()
+    summary = await get_day_summary(user_id, today_str)
+    all_entries = []
+    for meal_items in summary["meals"].values():
+        all_entries.extend(meal_items)
+    if not all_entries:
+        await message.answer("За сьогодні немає записів для скасування.")
+        return
+    last_entry = max(all_entries, key=lambda x: x["id"])
+    await bulk_delete_entries(user_id, [last_entry["id"]])
+    await message.answer(
+        f"↩️ Скасовано останній запис: <b>{last_entry['name']}</b> ({last_entry['portion_label']}, {round(last_entry['kcal'])} ккал).",
+        parse_mode="HTML",
+    )
+
+
+@dp.message(Command("pro"))
+async def cmd_pro(message: Message):
+    await message.answer(
+        "👑 <b>CaloLaba ПРЕМІУМ</b>
+
+"
+        "• Відстеження <b>Цукру</b> та <b>Солі</b>
+"
+        "• Голосовий та фото-сканер без лімітів
+"
+        "• Розширений аналіз раціону
+
+"
+        "Оформити підписку можна всередині Mini App (кнопка <b>Menu</b> → <b>👑 ПРЕМІУМ</b>).",
+        parse_mode="HTML",
+    )
+
+
+@dp.message(Command("help"))
+async def cmd_help(message: Message):
+    await message.answer(
+        "ℹ️ <b>Як користуватися CaloLaba:</b>
+
+"
+        "• Напиши, що з'їв — можна одразу списком через кому.
+"
+        "• Надішли <b>голосове повідомлення</b> 🎤 (безкоштовно).
+"
+        "• Надішли <b>фото страви</b> 📷.
+
+"
+        "<b>Швидкі команди:</b>
+"
+        "/start — налаштувати профіль заново
+"
+        "/summary — підсумок за день
+"
+        "/water — додати +250 мл води
+"
+        "/cancel_lm — скасувати останній запис
+"
+        "/pro — інформація про ПРЕМІУМ",
         parse_mode="HTML",
     )
 
@@ -218,13 +359,15 @@ async def cmd_start(message: Message, state: FSMContext):
             [
                 InlineKeyboardButton(text="👨 Чоловік", callback_data="gender:m"),
                 InlineKeyboardButton(text="👩 Жінка", callback_data="gender:f"),
-            ],
-            [InlineKeyboardButton(text="🥗 Одразу відкрити додаток", web_app=WebAppInfo(url=f"{WEBAPP_URL}?user_id={message.from_user.id}" if WEBAPP_URL else f"https://example.com?user_id={message.from_user.id}"))],
+            ]
         ]
     )
     await message.answer(
-        "Привіт! Я <b>CaloLaba</b> — твій розумний щоденник харчування.\n"
-        "Ти можеш надсилати мені <b>фото</b>, <b>текст</b> або <b>голосові повідомлення</b> про їжу.\n\n"
+        "Привіт! Я <b>CaloLaba</b> — твій розумний щоденник харчування.
+"
+        "Ти можеш надсилати мені <b>фото</b>, <b>текст</b> або <b>голосові повідомлення</b> про їжу.
+
+"
         "Для персонального розрахунку норми обери свою стать:",
         parse_mode="HTML",
         reply_markup=kb,
@@ -255,7 +398,9 @@ async def msg_birth_year(message: Message, state: FSMContext):
     age = datetime.now().year - year
     await state.update_data(age=age, birth_year=year)
     await send_sticker_safe(message, "height")
-    await message.answer(f"Рік народження: <b>{year}</b> ({age} років)\n\nТепер введи свій <b>зріст у см</b> (наприклад, <code>180</code>):", parse_mode="HTML")
+    await message.answer(f"Рік народження: <b>{year}</b> ({age} років)
+
+Тепер введи свій <b>зріст у см</b> (наприклад, <code>180</code>):", parse_mode="HTML")
     await state.set_state(Onboarding.height)
 
 
@@ -270,7 +415,9 @@ async def msg_height(message: Message, state: FSMContext):
         return
     await state.update_data(height=h)
     await send_sticker_safe(message, "weight")
-    await message.answer(f"📏 Зріст: <b>{h:g} см</b>\n\nВведи свою <b>поточну вагу в кг</b> (наприклад, <code>111.5</code>):", parse_mode="HTML")
+    await message.answer(f"📏 Зріст: <b>{h:g} см</b>
+
+Введи свою <b>поточну вагу в кг</b> (наприклад, <code>111.5</code>):", parse_mode="HTML")
     await state.set_state(Onboarding.weight)
 
 
@@ -293,7 +440,9 @@ async def msg_weight(message: Message, state: FSMContext):
             [InlineKeyboardButton(text="🏋️ Висока (щодня)", callback_data="act:1.725")],
         ]
     )
-    await message.answer(f"⚖️ Вага: <b>{w:g} кг</b>\n\nОбери свій рівень <b>активності</b>:", parse_mode="HTML", reply_markup=kb)
+    await message.answer(f"⚖️ Вага: <b>{w:g} кг</b>
+
+Обери свій рівень <b>активності</b>:", parse_mode="HTML", reply_markup=kb)
     await state.set_state(Onboarding.activity)
 
 
@@ -315,62 +464,73 @@ async def cb_activity(cb: CallbackQuery, state: FSMContext):
     await send_sticker_safe(cb, "done")
 
     await cb.message.edit_text(
-        f"✅ <b>Профіль налаштовано!</b>\n\n"
-        f"Денна норма:\n"
-        f"⚡ Калорії:   <b>{norms['kcal']} ккал</b>\n"
-        f"🥩 Білки:     <b>{norms['protein']} г</b>\n"
-        f"🥑 Жири:      <b>{norms['fat']} г</b>\n"
-        f"🍚 Вуглеводи: <b>{norms['carbs']} г</b>\n\n"
-        f"💡 Створено помірний дефіцит калорій для плавного та безпечного схуднення.\n\n"
-        f"Надішли мені, що ти з'їв — <b>фото</b>, <b>текст</b> або <b>голосове повідомлення</b> 🎤!",
+        f"✅ <b>Профіль налаштовано!</b>
+
+"
+        f"Денна норма:
+"
+        f"⚡ Калорії:   <b>{norms['kcal']} ккал</b>
+"
+        f"🥩 Білки:     <b>{norms['protein']} г</b>
+"
+        f"🥑 Жири:      <b>{norms['fat']} г</b>
+"
+        f"🍚 Вуглеводи: <b>{norms['carbs']} г</b>
+
+"
+        f"💡 Створено помірний дефіцит калорій для плавного та безпечного схуднення.
+
+"
+        f"Надішли мені, що ти з'їв — <b>фото</b>, <b>текст</b> (можна списком через кому) або <b>голосове повідомлення</b> 🎤!",
         parse_mode="HTML",
-        reply_markup=build_webapp_kb(uid),
     )
     await cb.answer()
 
 
 # ==========================================================
-# ЛОГУВАННЯ ЇЖІ: ГОЛОС (БЕЗКОШТОВНО), ФОТО, ТЕКСТ
+# ЛОГУВАННЯ ЇЖІ: ГОЛОС, ТЕКСТ, ФОТО (ОКРЕМО ПО КОЖНОМУ ПРОДУКТУ)
 # ==========================================================
 @dp.message(F.voice)
 async def handle_voice(message: Message):
-    wait_msg = await message.answer("🎤 Розпізнаю голосове повідомлення через Gemini...")
+    wait_msg = await message.answer("🎤 Розпізнаю голосове повідомлення...")
     file_info = await bot.get_file(message.voice.file_id)
     file_bytes = await bot.download_file(file_info.file_path)
     ogg_bytes = file_bytes.read()
 
-    res = await analyze_voice_gemini(ogg_bytes, mime_type="audio/ogg")
-    if not res:
+    parsed = await parse_food_items_gemini(audio_bytes=ogg_bytes, mime_type="audio/ogg")
+    if not parsed:
         await wait_msg.edit_text(
-            "⚠️ Не вдалося розпізнати голос (перевір, чи додано <code>GEMINI_API_KEY</code> у налаштуваннях Railway). "
-            "Напиши, будь ласка, страву текстом.",
+            "⚠️ Не вдалося розпізнати голос (перевір <code>GEMINI_API_KEY</code> на Railway).",
             parse_mode="HTML",
         )
         return
 
-    text = (res.get("transcript") or res.get("title") or "").strip()
-    entry = {
-        "log_date": date.today().isoformat(),
-        "meal_type": "snack1",
-        "name": res.get("title", text[:40] or "Страва з голосу"),
-        "portion_label": f"{int(res.get('grams', 100))} г",
-        "grams": float(res.get("grams", 100)),
-        "kcal": float(res.get("calories", 0)),
-        "protein": float(res.get("protein", 0)),
-        "carbs": float(res.get("carbs", 0)),
-        "fat": float(res.get("fat", 0)),
-        "fiber": float(res.get("fiber", 0)),
-        "sugar": float(res.get("sugar", 0)),
-        "salt": float(res.get("salt", 0)),
-        "source": "ai_voice",
-    }
-    await add_food_entry(message.from_user.id, entry)
-    report = await format_meal_response(message.from_user.id, entry)
-    await wait_msg.edit_text(
-        f"<i>«{text}»</i>\n\n{report}",
-        parse_mode="HTML",
-        reply_markup=build_meal_result_kb(message.from_user.id),
+    entries = []
+    for item in parsed["items"]:
+        entry = {
+            "log_date": date.today().isoformat(),
+            "meal_type": "snack1",
+            "name": str(item.get("title") or "Страва"),
+            "portion_label": f"{int(round(float(item.get('grams', 100))))} г",
+            "grams": float(item.get("grams", 100)),
+            "kcal": float(item.get("calories", 0)),
+            "protein": float(item.get("protein", 0)),
+            "carbs": float(item.get("carbs", 0)),
+            "fat": float(item.get("fat", 0)),
+            "fiber": float(item.get("fiber", 0)),
+            "sugar": float(item.get("sugar", 0)),
+            "salt": float(item.get("salt", 0)),
+            "source": "ai_voice",
+        }
+        await add_food_entry(message.from_user.id, entry)
+        entries.append(entry)
+
+    report = await format_multi_meal_response(
+        message.from_user.id,
+        entries,
+        transcript=(parsed.get("transcript") or "").strip(),
     )
+    await wait_msg.edit_text(report, parse_mode="HTML")
 
 
 @dp.message(F.photo)
@@ -386,7 +546,7 @@ async def handle_photo(message: Message):
         "log_date": date.today().isoformat(),
         "meal_type": "lunch",
         "name": res.get("title", "Страва з фото"),
-        "portion_label": f"{int(res.get('grams', 100))} г",
+        "portion_label": f"{int(round(float(res.get('grams', 100))))} г",
         "grams": float(res.get("grams", 100)),
         "kcal": float(res.get("calories", 0)),
         "protein": float(res.get("protein", 0)),
@@ -398,40 +558,43 @@ async def handle_photo(message: Message):
         "source": "ai_photo",
     }
     await add_food_entry(message.from_user.id, entry)
-    report = await format_meal_response(message.from_user.id, entry)
-    await wait_msg.edit_text(
-        report,
-        parse_mode="HTML",
-        reply_markup=build_meal_result_kb(message.from_user.id),
-    )
+    report = await format_multi_meal_response(message.from_user.id, [entry])
+    await wait_msg.edit_text(report, parse_mode="HTML")
 
 
 @dp.message(F.text & ~F.text.startswith("/"))
 async def handle_text(message: Message):
-    wait_msg = await message.answer("⏳ Рахую КБЖУ через AI...")
-    res = await analyze_food_text_ai(message.text)
-    entry = {
-        "log_date": date.today().isoformat(),
-        "meal_type": "snack1",
-        "name": res.get("title", message.text[:40]),
-        "portion_label": f"{int(res.get('grams', 100))} г",
-        "grams": float(res.get("grams", 100)),
-        "kcal": float(res.get("calories", 0)),
-        "protein": float(res.get("protein", 0)),
-        "carbs": float(res.get("carbs", 0)),
-        "fat": float(res.get("fat", 0)),
-        "fiber": float(res.get("fiber", 0)),
-        "sugar": float(res.get("sugar", 0)),
-        "salt": float(res.get("salt", 0)),
-        "source": "ai_text",
-    }
-    await add_food_entry(message.from_user.id, entry)
-    report = await format_meal_response(message.from_user.id, entry)
-    await wait_msg.edit_text(
-        report,
-        parse_mode="HTML",
-        reply_markup=build_meal_result_kb(message.from_user.id),
-    )
+    wait_msg = await message.answer("⏳ Рахую кожен продукт окремо через AI...")
+    parsed = await parse_food_items_gemini(text=message.text)
+    if not parsed:
+        await wait_msg.edit_text(
+            "⚠️ Не вдалося розпізнати продукти (перевір <code>GEMINI_API_KEY</code> на Railway).",
+            parse_mode="HTML",
+        )
+        return
+
+    entries = []
+    for item in parsed["items"]:
+        entry = {
+            "log_date": date.today().isoformat(),
+            "meal_type": "snack1",
+            "name": str(item.get("title") or "Страва"),
+            "portion_label": f"{int(round(float(item.get('grams', 100))))} г",
+            "grams": float(item.get("grams", 100)),
+            "kcal": float(item.get("calories", 0)),
+            "protein": float(item.get("protein", 0)),
+            "carbs": float(item.get("carbs", 0)),
+            "fat": float(item.get("fat", 0)),
+            "fiber": float(item.get("fiber", 0)),
+            "sugar": float(item.get("sugar", 0)),
+            "salt": float(item.get("salt", 0)),
+            "source": "ai_text",
+        }
+        await add_food_entry(message.from_user.id, entry)
+        entries.append(entry)
+
+    report = await format_multi_meal_response(message.from_user.id, entries)
+    await wait_msg.edit_text(report, parse_mode="HTML")
 
 
 @dp.pre_checkout_query()
@@ -445,12 +608,24 @@ async def process_successful_payment(message: Message):
     await message.answer(
         "🎉 Дякуємо! Підписку <b>CaloLaba PRO</b> активовано.",
         parse_mode="HTML",
-        reply_markup=build_webapp_kb(message.from_user.id),
     )
+
+
+async def setup_bot_commands():
+    commands = [
+        BotCommand(command="summary", description="📊 Підсумок за день"),
+        BotCommand(command="water", description="💧 Додати +250 мл води"),
+        BotCommand(command="cancel_lm", description="↩️ Скасувати останній запис"),
+        BotCommand(command="pro", description="👑 Підписка ПРЕМІУМ"),
+        BotCommand(command="start", description="⚙️ Налаштувати профіль"),
+        BotCommand(command="help", description="ℹ️ Довідка"),
+    ]
+    await bot.set_my_commands(commands)
 
 
 async def main():
     await init_db()
+    await setup_bot_commands()
     await dp.start_polling(bot)
 
 
