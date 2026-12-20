@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from ai_nutrition import analyze_food_text_ai
+from ai_nutrition import analyze_food_text_ai, analyze_activity_ai
 from database import (
     init_db,
     search_foods_db,
@@ -35,9 +35,7 @@ ADMIN_IDS = {
     if x.strip().isdigit()
 }
 
-# Розширена вбудована українська база
 EXTRA_SEED_FOODS = [
-    # Напої
     {"name": "Чай з імбиром та лимоном", "category": "product", "kcal": 5, "protein": 0.1, "carbs": 1.1, "fat": 0.0, "fiber": 0.1, "sugar": 0.5, "salt": 0.0},
     {"name": "Чай з імбиром, лимоном та медом", "category": "product", "kcal": 22, "protein": 0.1, "carbs": 5.5, "fat": 0.0, "fiber": 0.1, "sugar": 5.0, "salt": 0.0},
     {"name": "Чай чорний без цукру", "category": "product", "kcal": 1, "protein": 0.0, "carbs": 0.2, "fat": 0.0, "fiber": 0.0, "sugar": 0.0, "salt": 0.0},
@@ -49,7 +47,6 @@ EXTRA_SEED_FOODS = [
     {"name": "Вода з лимоном", "category": "product", "kcal": 3, "protein": 0.0, "carbs": 0.8, "fat": 0.0, "fiber": 0.1, "sugar": 0.2, "salt": 0.0},
     {"name": "Узвар без цукру", "category": "product", "kcal": 18, "protein": 0.2, "carbs": 4.3, "fat": 0.0, "fiber": 0.3, "sugar": 3.5, "salt": 0.0},
     {"name": "Компот ягідний", "category": "product", "kcal": 35, "protein": 0.1, "carbs": 8.6, "fat": 0.0, "fiber": 0.2, "sugar": 7.8, "salt": 0.0},
-    # Фрукти та горіхи
     {"name": "Яблуко чемпіон", "category": "product", "kcal": 47, "protein": 0.4, "carbs": 11.8, "fat": 0.4, "fiber": 2.0, "sugar": 9.8, "salt": 0.0},
     {"name": "Яблуко Голден", "category": "product", "kcal": 66, "protein": 0.3, "carbs": 15.0, "fat": 0.2, "fiber": 2.4, "sugar": 10.5, "salt": 0.0},
     {"name": "Яблуко Гала", "category": "product", "kcal": 54, "protein": 0.3, "carbs": 13.0, "fat": 0.2, "fiber": 2.2, "sugar": 10.0, "salt": 0.0},
@@ -57,12 +54,10 @@ EXTRA_SEED_FOODS = [
     {"name": "Банан", "category": "product", "kcal": 89, "protein": 1.1, "carbs": 22.8, "fat": 0.3, "fiber": 2.6, "sugar": 12.2, "salt": 0.0},
     {"name": "Волоські горіхи", "category": "product", "kcal": 718, "protein": 15.2, "carbs": 13.7, "fat": 65.2, "fiber": 6.7, "sugar": 2.6, "salt": 0.01},
     {"name": "Авокадо", "category": "product", "kcal": 160, "protein": 2.0, "carbs": 8.5, "fat": 14.7, "fiber": 6.7, "sugar": 0.7, "salt": 0.02},
-    # Солодощі
     {"name": "Цукерки Метеорит арахісовий з карамеллю", "category": "product", "kcal": 557, "protein": 12.0, "carbs": 47.0, "fat": 35.0, "fiber": 3.5, "sugar": 38.0, "salt": 0.15},
     {"name": "Пташине молоко з ванільно-вершковим смаком", "category": "product", "kcal": 363, "protein": 2.8, "carbs": 57.0, "fat": 14.0, "fiber": 0.5, "sugar": 48.0, "salt": 0.1},
     {"name": "Шоколад молочний з кремовою начинкою", "category": "product", "kcal": 484, "protein": 6.5, "carbs": 56.0, "fat": 26.0, "fiber": 2.0, "sugar": 50.0, "salt": 0.2},
     {"name": "Зефір біло-рожевий", "category": "product", "kcal": 326, "protein": 0.8, "carbs": 79.8, "fat": 0.1, "fiber": 1.0, "sugar": 68.0, "salt": 0.05},
-    # Базові продукти
     {"name": "Куряче філе відварене", "category": "product", "kcal": 137, "protein": 29.8, "carbs": 0.0, "fat": 1.8, "fiber": 0.0, "sugar": 0.0, "salt": 0.2},
     {"name": "Яйце куряче варене", "category": "product", "kcal": 155, "protein": 12.6, "carbs": 1.1, "fat": 10.6, "fiber": 0.0, "sugar": 0.6, "salt": 0.35},
     {"name": "Сир кисломолочний 5%", "category": "product", "kcal": 121, "protein": 17.2, "carbs": 1.8, "fat": 5.0, "fiber": 0.0, "sugar": 1.8, "salt": 0.1},
@@ -72,7 +67,6 @@ EXTRA_SEED_FOODS = [
     {"name": "Хліб цільнозерновий", "category": "product", "kcal": 247, "protein": 10.5, "carbs": 42.0, "fat": 3.4, "fiber": 6.8, "sugar": 4.0, "salt": 1.1},
     {"name": "Сметана 15%", "category": "product", "kcal": 158, "protein": 2.6, "carbs": 3.6, "fat": 15.0, "fiber": 0.0, "sugar": 3.6, "salt": 0.1},
     {"name": "Йогурт грецький 2%", "category": "product", "kcal": 73, "protein": 9.5, "carbs": 3.8, "fat": 2.0, "fiber": 0.0, "sugar": 3.6, "salt": 0.1},
-    # Рецепти та страви
     {"name": "Курячі стегенця з імбиром та апельсином", "category": "recipe", "kcal": 157, "protein": 13.0, "carbs": 3.0, "fat": 10.0, "fiber": 1.0, "sugar": 2.0, "salt": 0.6},
     {"name": "Курячі гомілки медово-гірчичні", "category": "recipe", "kcal": 185, "protein": 15.0, "carbs": 3.0, "fat": 16.0, "fiber": 0.2, "sugar": 2.5, "salt": 0.7},
     {"name": "Салат з мідіями та апельсинами", "category": "recipe", "kcal": 110, "protein": 6.0, "carbs": 6.0, "fat": 7.0, "fiber": 2.0, "sugar": 3.5, "salt": 0.5},
@@ -92,11 +86,23 @@ EXTRA_SEED_FOODS = [
 ]
 
 USER_METRICS_STORE: dict[int, list[dict]] = {}
+USER_PROFILE_STORE: dict[int, dict] = {}
 
 
-def _calc_kcal_from_weight(weight: float, height: float = 175.0, age: int = 30, factor: float = 1.375) -> float:
+def _calc_kcal_from_weight(
+    weight: float,
+    height: float = 175.0,
+    age: int = 30,
+    factor: float = 1.25,
+    goal: str = "deficit",
+) -> float:
     bmr = 10 * weight + 6.25 * height - 5 * age + 5
-    return round(bmr * factor)
+    tdee = bmr * factor
+    if goal == "deficit":
+        return round(max(1400, tdee - 500))
+    if goal == "surplus":
+        return round(tdee + 300)
+    return round(tdee)
 
 
 @asynccontextmanager
@@ -145,6 +151,12 @@ class ActivityReq(BaseModel):
     title: str
     minutes: int = 30
     kcal_burned: float = 0
+
+
+class ActivityAiReq(BaseModel):
+    user_id: int = 1001
+    title: str
+    minutes: int = 30
 
 
 class WaterReq(BaseModel):
@@ -284,7 +296,6 @@ async def api_ai_lookup(req: AiLookupReq):
             "salt": round(float(data.get("salt") or 0) * scale, 2),
             "source": "fallback" if is_fallback else "ai",
         }
-        # НЕ засмічуємо базу, якщо AI повернув локальну заглушку
         if not is_fallback:
             try:
                 await upsert_catalog_food(item)
@@ -293,6 +304,14 @@ async def api_ai_lookup(req: AiLookupReq):
         return {"ok": True, "item": item, "is_fallback": is_fallback}
     except Exception as e:
         return {"ok": False, "error": str(e)}
+
+
+@app.post("/api/activity/ai-lookup")
+async def api_activity_ai_lookup(req: ActivityAiReq):
+    metrics = USER_METRICS_STORE.get(req.user_id, [])
+    weight = float(metrics[-1]["weight"]) if (metrics and metrics[-1].get("weight")) else 85.0
+    res = await analyze_activity_ai(req.title, req.minutes, weight)
+    return {"ok": True, "item": res}
 
 
 @app.get("/api/metrics")
@@ -323,6 +342,12 @@ async def api_get_day(user_id: int = 1001, log_date: Optional[str] = None):
     if user_id in ADMIN_IDS:
         data["user"]["is_pro"] = True
 
+    prof = USER_PROFILE_STORE.get(user_id, {})
+    goal = prof.get("goal", "deficit")
+    height = float(prof.get("height", 175.0))
+    age = int(prof.get("age", 30))
+    factor = float(prof.get("activity_factor", 1.25))
+
     metrics = USER_METRICS_STORE.get(user_id, [])
     if metrics:
         last = metrics[-1]
@@ -332,11 +357,12 @@ async def api_get_day(user_id: int = 1001, log_date: Optional[str] = None):
         data["user"]["weight"] = w
         data["user"]["weight_delta"] = delta
         if w:
-            data["user"]["daily_kcal_goal"] = _calc_kcal_from_weight(float(w))
+            data["user"]["daily_kcal_goal"] = _calc_kcal_from_weight(float(w), height, age, factor, goal)
     else:
         data["user"]["weight"] = None
         data["user"]["weight_delta"] = 0.0
 
+    data["user"]["goal_type"] = goal
     return data
 
 

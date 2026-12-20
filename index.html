@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>CaloLaba — Розумний щоденник харчування</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -952,7 +953,25 @@
         <div class="field"><label>Хвилини</label><input id="actMin" type="number" value="40" /></div>
         <div class="field"><label>Спалено (ккал)</label><input id="actKcal" type="number" value="200" /></div>
       </div>
+      <button class="btn-ai" style="margin-bottom:8px;" onclick="aiCalcActivity()">✨ Розрахувати спалені ккал через AI</button>
       <button class="btn-primary" onclick="submitActivity()">Зберегти активність</button>
+    </div>
+  </div>
+
+  
+  <!-- Barcode Scanner Modal -->
+  <div class="modal-bg" id="barcodeModal" onclick="if(event.target===this)closeBarcodeScanner()">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;">║▌║ Сканер штрихкоду</h3>
+        <button style="border:none;background:none;font-size:20px;cursor:pointer;" onclick="closeBarcodeScanner()">✖</button>
+      </div>
+      <div id="barcodeReader" style="width:100%;border-radius:14px;overflow:hidden;background:#000;min-height:240px;"></div>
+      <div style="font-size:12px;color:var(--muted);margin:8px 0;">Або введіть цифри під штрихкодом вручну:</div>
+      <div style="display:flex;gap:8px;">
+        <input id="manualBarcodeInput" placeholder="4820000000000" style="flex:1;padding:10px;border-radius:10px;border:1px solid var(--border);" />
+        <button class="btn-primary" style="width:auto;padding:10px 14px;" onclick="applyBarcode(document.getElementById('manualBarcodeInput').value)">Знайти</button>
+      </div>
     </div>
   </div>
 
@@ -1478,21 +1497,41 @@
       if (!pts.length) { svg.innerHTML = ""; empty.style.display = "block"; return; }
       empty.style.display = "none";
       const vals = pts.map(p => Number(p.weight));
-      const min = Math.min(...vals) - 1, max = Math.max(...vals) + 1;
-      const w = 320, h = 140, pad = 24;
-      const xStep = pts.length > 1 ? (w - pad * 2) / (pts.length - 1) : 0;
-      const coords = pts.map((p, i) => {
-        const x = pad + i * xStep;
-        const y = h - pad - ((p.weight - min) / (max - min)) * (h - pad * 2);
-        return { x, y, v: p.weight, d: p.log_date.slice(5) };
-      });
-      const line = coords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x},${c.y}`).join(" ");
+      const min = Math.floor(Math.min(...vals) - 2);
+      const max = Math.ceil(Math.max(...vals) + 2);
+      const w = 320, h = 150, padL = 34, padR = 16, padT = 22, padB = 26;
+      const chartW = w - padL - padR;
+      const chartH = h - padT - padB;
+      const xStep = pts.length > 1 ? chartW / (pts.length - 1) : 0;
+      const coords = pts.map((p, i) => ({
+        x: pts.length > 1 ? padL + i * xStep : padL + chartW / 2,
+        y: padT + chartH - ((p.weight - min) / Math.max(1, max - min)) * chartH,
+        v: p.weight,
+        d: p.log_date.slice(5)
+      }));
+      const gridLines = [min, Math.round((min + max) / 2), max].map(val => {
+        const gy = padT + chartH - ((val - min) / Math.max(1, max - min)) * chartH;
+        return `<line x1="${padL}" y1="${gy}" x2="${w - padR}" y2="${gy}" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+                <text x="${padL - 6}" y="${gy + 3}" font-size="9" text-anchor="end" fill="#64748b">${val}</text>`;
+      }).join("");
+      const linePath = coords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x},${c.y}`).join(" ");
+      const areaPath = pts.length > 1
+        ? `${linePath} L${coords[coords.length - 1].x},${padT + chartH} L${coords[0].x},${padT + chartH} Z`
+        : "";
       svg.innerHTML = `
-        <path d="${line}" fill="none" stroke="#f97316" stroke-width="3" stroke-linecap="round"/>
+        <defs>
+          <linearGradient id="wGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#f97316" stop-opacity="0.28"/>
+            <stop offset="100%" stop-color="#f97316" stop-opacity="0.02"/>
+          </linearGradient>
+        </defs>
+        ${gridLines}
+        ${areaPath ? `<path d="${areaPath}" fill="url(#wGrad)"/>` : ""}
+        ${pts.length > 1 ? `<path d="${linePath}" fill="none" stroke="#f97316" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` : ""}
         ${coords.map(c => `
-          <circle cx="${c.x}" cy="${c.y}" r="5" fill="#f97316" stroke="#fff" stroke-width="2"/>
-          <text x="${c.x}" y="${c.y - 9}" font-size="10" font-weight="700" text-anchor="middle" fill="#0f172a">${c.v}</text>
-          <text x="${c.x}" y="${h - 6}" font-size="9" text-anchor="middle" fill="#64748b">${c.d}</text>
+          <circle cx="${c.x}" cy="${c.y}" r="5.5" fill="#f97316" stroke="#fff" stroke-width="2"/>
+          <text x="${c.x}" y="${c.y - 10}" font-size="10" font-weight="800" text-anchor="middle" fill="#0f172a">${c.v}</text>
+          <text x="${c.x}" y="${h - 7}" font-size="9" text-anchor="middle" fill="#64748b">${c.d}</text>
         `).join("")}`;
     }
 
@@ -1576,16 +1615,52 @@
       openModal("infoModal");
     }
 
+    let html5QrScanner = null;
+
     function scanBarcode() {
-      if (tg?.showScanQrPopup) {
-        tg.showScanQrPopup({ text: "Наведіть камеру на штрихкод" }, (code) => {
-          tg.closeScanQrPopup();
-          document.getElementById("searchQuery").value = code;
-          openSearchModal("breakfast");
-          return true;
-        });
-      } else {
-        openSearchModal("breakfast");
+      openModal("barcodeModal");
+      if (typeof Html5Qrcode === "undefined") return;
+      if (!html5QrScanner) html5QrScanner = new Html5Qrcode("barcodeReader");
+      html5QrScanner.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 250, height: 140 } },
+        (decodedText) => {
+          closeBarcodeScanner();
+          applyBarcode(decodedText);
+        },
+        () => {}
+      ).catch(() => {
+        showToast("Дозвольте доступ до камери або введіть код вручну");
+      });
+    }
+
+    function closeBarcodeScanner() {
+      closeModal("barcodeModal");
+      if (html5QrScanner && html5QrScanner.isScanning) {
+        html5QrScanner.stop().catch(() => {});
+      }
+    }
+
+    function applyBarcode(code) {
+      const clean = (code || "").trim();
+      if (!clean) return;
+      document.getElementById("searchQuery").value = clean;
+      openSearchModal("breakfast");
+    }
+
+    async function aiCalcActivity() {
+      const title = document.getElementById("actTitle").value.trim();
+      const minutes = Number(document.getElementById("actMin").value || 30);
+      if (!title) { showToast("Введіть назву активності"); return; }
+      showToast("⏳ AI рахує витрату ккал...");
+      const res = await fetch("/api/activity/ai-lookup", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: userId, title, minutes })
+      });
+      const data = await res.json();
+      if (data.ok && data.item) {
+        document.getElementById("actKcal").value = data.item.kcal_burned;
+        showToast(`✨ AI: ${data.item.kcal_burned} ккал`);
       }
     }
 

@@ -35,6 +35,11 @@ SYSTEM_PROMPT = (
     '{"title":"...","grams":100,"calories":0,"protein":0,"fat":0,"carbs":0,"fiber":0,"sugar":0,"salt":0,"advice":"коротка порада 1 речення"}'
 )
 
+ACTIVITY_SYSTEM_PROMPT = (
+    "Ти фітнес-тренер. Оціни спалені калорії для вказаної активності, тривалості та ваги людини. "
+    'Поверни ТІЛЬКИ валідний JSON без markdown: {"title":"...","minutes":30,"kcal_burned":200}'
+)
+
 
 def _extract_json(raw: str) -> dict | None:
     if not raw:
@@ -47,12 +52,12 @@ def _extract_json(raw: str) -> dict | None:
         return None
 
 
-async def _call_gemini(parts: list[dict], timeout: float = 25.0) -> dict | None:
+async def _call_gemini(parts: list[dict], system_prompt: str = SYSTEM_PROMPT, timeout: float = 25.0) -> dict | None:
     if not GEMINI_API_KEY:
         return None
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
     payload = {
-        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+        "systemInstruction": {"parts": [{"text": system_prompt}]},
         "contents": [{"parts": parts}],
         "generationConfig": {
             "temperature": 0.2,
@@ -75,7 +80,7 @@ async def _call_gemini(parts: list[dict], timeout: float = 25.0) -> dict | None:
     return None
 
 
-async def _call_groq_text(prompt: str, timeout: float = 18.0) -> dict | None:
+async def _call_groq_text(prompt: str, system_prompt: str = SYSTEM_PROMPT, timeout: float = 18.0) -> dict | None:
     if not GROQ_API_KEY:
         return None
     try:
@@ -87,7 +92,7 @@ async def _call_groq_text(prompt: str, timeout: float = 18.0) -> dict | None:
                     "model": GROQ_MODEL,
                     "temperature": 0.2,
                     "messages": [
-                        {"role": "system", "content": SYSTEM_PROMPT},
+                        {"role": "system", "content": system_prompt},
                         {"role": "user", "content": prompt},
                     ],
                 },
@@ -108,7 +113,7 @@ async def _call_openai(messages: list[dict], timeout: float = 20.0) -> dict | No
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
             r = await client.post(
-                "https://api.openai.com/v1/chat/completions",
+                "https://api.openai.com/openai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {OPENAI_API_KEY}"},
                 json={
                     "model": OPENAI_MODEL,
@@ -129,24 +134,18 @@ async def _call_openai(messages: list[dict], timeout: float = 20.0) -> dict | No
 async def analyze_food_text_ai(text: str) -> dict:
     prompt = f"Оціни КБЖУ, клітковину (fiber), цукор (sugar) і сіль (salt) для: {text}"
 
-    # 1. Gemini (основний)
-    parsed = await _call_gemini([{"text": prompt}], timeout=25.0)
+    parsed = await _call_gemini([{"text": prompt}], SYSTEM_PROMPT, timeout=25.0)
     if parsed:
         parsed["_is_fallback"] = False
         return parsed
 
-    # 2. Groq (резерв)
-    parsed = await _call_groq_text(prompt, timeout=18.0)
+    parsed = await _call_groq_text(prompt, SYSTEM_PROMPT, timeout=18.0)
     if parsed:
         parsed["_is_fallback"] = False
         return parsed
 
-    # 3. OpenAI (якщо заданий ключ з балансом)
     parsed = await _call_openai(
-        [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": prompt},
-        ],
+        [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}],
         timeout=15.0,
     )
     if parsed:
@@ -163,19 +162,15 @@ async def analyze_food_photo_ai(image_bytes: bytes, caption: str = "") -> dict:
     b64 = base64.b64encode(image_bytes).decode("utf-8")
     prompt = f"Визнач страву та КБЖУ, клітковину (fiber), цукор (sugar) і сіль (salt) по фото. Коментар: {caption}"
 
-    # 1. Gemini Vision
     parsed = await _call_gemini(
-        [
-            {"text": prompt},
-            {"inline_data": {"mime_type": "image/jpeg", "data": b64}},
-        ],
+        [{"text": prompt}, {"inline_data": {"mime_type": "image/jpeg", "data": b64}}],
+        SYSTEM_PROMPT,
         timeout=25.0,
     )
     if parsed:
         parsed["_is_fallback"] = False
         return parsed
 
-    # 2. OpenAI Vision (резерв)
     parsed = await _call_openai(
         [
             {"role": "system", "content": SYSTEM_PROMPT},
@@ -197,3 +192,33 @@ async def analyze_food_photo_ai(image_bytes: bytes, caption: str = "") -> dict:
     res["advice"] = "Не вдалося розпізнати фото через AI, додано приблизну оцінку."
     res["_is_fallback"] = True
     return res
+
+
+async def analyze_activity_ai(title: str, minutes: int = 30, weight_kg: float = 80.0) -> dict:
+    prompt = f"Активність: {title}. Тривалість: {minutes} хв. Вага людини: {weight_kg} кг. Порахуй спалені ккал."
+
+    parsed = await _call_gemini([{"text": prompt}], ACTIVITY_SYSTEM_PROMPT, timeout=18.0)
+    if parsed and parsed.get("kcal_burned") is not None:
+        return parsed
+
+    parsed = await _call_groq_text(prompt, ACTIVITY_SYSTEM_PROMPT, timeout=15.0)
+    if parsed and parsed.get("kcal_burned") is not None:
+        return parsed
+
+    tl = title.lower()
+    met = 4.0
+    if any(w in tl for w in ("біг", "run", "крос")):
+        met = 8.5
+    elif any(w in tl for w in ("зал", "силов", "тренуван", "gym", "занят")):
+        met = 5.5
+    elif any(w in tl for w in ("вело", "bike")):
+        met = 6.5
+    elif any(w in tl for w in ("плаван", "swim")):
+        met = 7.0
+    elif any(w in tl for w in ("йог", "yoga", "стретч")):
+        met = 2.8
+    elif any(w in tl for w in ("ходьб", "прогул", "walk")):
+        met = 3.5
+
+    kcal = round(met * weight_kg * (minutes / 60.0))
+    return {"title": title.strip() or "Активність", "minutes": minutes, "kcal_burned": kcal}
