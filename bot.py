@@ -13,6 +13,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import (
     BotCommand,
+    BotCommandScopeDefault,
     Message,
     CallbackQuery,
     InlineKeyboardMarkup,
@@ -35,11 +36,21 @@ from database import (
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash").strip()
+
+GEMINI_MODELS = list(dict.fromkeys([
+    m for m in [
+        os.getenv("GEMINI_MODEL", "").strip(),
+        "gemini-2.5-flash",
+        "gemini-2.0-flash",
+        "gemini-1.5-flash",
+        "gemini-1.5-flash-8b",
+    ]
+    if m
+]))
 
 # ==========================================================
-# СЮДА ВСТАВЛЯЙ file_id СВОИХ СТИКЕРОВ
-# Чтобы узнать file_id, просто отправь стикер своему боту!
+# СЮДИ ВСТАВЛЯЙ file_id СВОЇХ СТІКЕРІВ
+# Щоб дізнатися file_id, просто надішли стікер своєму боту!
 # ==========================================================
 STICKERS = {
     "welcome": "",   # привітання / вибір статі
@@ -102,6 +113,7 @@ async def send_sticker_safe(message_or_cb, key: str):
 
 # ==========================================================
 # AI-РОЗБІР ТЕКСТУ ТА ГОЛОСУ ПО ОКРЕМИХ ПРОДУКТАХ (GEMINI)
+# З АВТОМАТИЧНИМ ПЕРЕБОРОМ МОДЕЛЕЙ
 # ==========================================================
 async def parse_food_items_gemini(text: str = "", audio_bytes: Optional[bytes] = None, mime_type: str = "audio/ogg") -> Optional[dict]:
     if not GEMINI_API_KEY:
@@ -126,27 +138,31 @@ async def parse_food_items_gemini(text: str = "", audio_bytes: Optional[bytes] =
         b64_audio = base64.b64encode(audio_bytes).decode("utf-8")
         parts.append({"inline_data": {"mime_type": mime_type, "data": b64_audio}})
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
     payload = {
         "contents": [{"parts": parts}],
         "generationConfig": {"responseMimeType": "application/json"},
     }
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.post(url, json=payload)
-            if resp.status_code != 200:
-                print(f"[bot voice] Gemini API error: {resp.status_code} {resp.text}")
-                return None
-            raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-            if raw_text.startswith("```"):
-                raw_text = raw_text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
-            data = json.loads(raw_text)
-            if isinstance(data, dict) and isinstance(data.get("items"), list) and data["items"]:
-                return data
-            if isinstance(data, dict) and data.get("title"):
-                return {"transcript": data.get("transcript", text), "items": [data]}
-    except Exception as e:
-        print(f"[bot voice] Exception: {e}")
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        for model in GEMINI_MODELS:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
+            try:
+                resp = await client.post(url, json=payload)
+                if resp.status_code != 200:
+                    print(f"[bot voice] Model {model} failed: {resp.status_code} {resp.text[:200]}")
+                    continue
+                raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                if raw_text.startswith("```"):
+                    raw_text = raw_text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+                data = json.loads(raw_text)
+                if isinstance(data, dict) and isinstance(data.get("items"), list) and data["items"]:
+                    print(f"[bot voice] Success with model {model}")
+                    return data
+                if isinstance(data, dict) and data.get("title"):
+                    print(f"[bot voice] Success with model {model}")
+                    return {"transcript": data.get("transcript", text), "items": [data]}
+            except Exception as e:
+                print(f"[bot voice] Model {model} exception: {e}")
     return None
 
 
@@ -452,7 +468,7 @@ async def handle_voice(message: Message):
     parsed = await parse_food_items_gemini(audio_bytes=ogg_bytes, mime_type="audio/ogg")
     if not parsed:
         await wait_msg.edit_text(
-            "⚠️ Не вдалося розпізнати голос (перевір <code>GEMINI_API_KEY</code> та <code>GEMINI_MODEL</code> на Railway).",
+            "⚠️ Не вдалося розпізнати голос. Перевір <code>GEMINI_API_KEY</code> та логи на Railway.",
             parse_mode="HTML",
         )
         return
@@ -520,7 +536,7 @@ async def handle_text(message: Message):
     parsed = await parse_food_items_gemini(text=message.text)
     if not parsed:
         await wait_msg.edit_text(
-            "⚠️ Не вдалося розпізнати продукти (перевір <code>GEMINI_API_KEY</code> та <code>GEMINI_MODEL</code> на Railway).",
+            "⚠️ Не вдалося розпізнати продукти. Перевір <code>GEMINI_API_KEY</code> та логи на Railway.",
             parse_mode="HTML",
         )
         return
@@ -572,7 +588,7 @@ async def setup_bot_commands():
         BotCommand(command="start", description="⚙️ Налаштувати профіль"),
         BotCommand(command="help", description="ℹ️ Довідка"),
     ]
-    await bot.set_my_commands(commands)
+    await bot.set_my_commands(commands, scope=BotCommandScopeDefault())
 
 
 async def main():
