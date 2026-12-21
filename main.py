@@ -443,7 +443,7 @@ async def api_voice_food(user_id: int = Form(1001), file: UploadFile = File(...)
     import json
 
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+    model = os.getenv("GEMINI_MODEL", "gemini-2.0-flash").strip()
     if not api_key:
         return {"ok": False, "error": "GEMINI_API_KEY not configured"}
 
