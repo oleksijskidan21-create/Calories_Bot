@@ -39,14 +39,13 @@ from database import (
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 
-# Актуальні моделі з автоматичним перебором (без необхідності задавати GEMINI_MODEL в Railway)
+# Актуальні моделі з автоматичним перебором і retry при 503
 GEMINI_MODELS = list(dict.fromkeys([
     m for m in [
         os.getenv("GEMINI_MODEL", "").strip(),
         "gemini-3.8-flash",
-        "gemini-3.0-flash",
         "gemini-2.5-flash",
-        "gemini-2.0-flash",
+        "gemini-2.0-flash-lite",
         "gemini-1.5-flash",
     ]
     if m
@@ -139,26 +138,33 @@ async def parse_food_items_gemini(text: str = "", audio_bytes: Optional[bytes] =
         "generationConfig": {"responseMimeType": "application/json"},
     }
 
-    async with httpx.AsyncClient(timeout=30.0) as client:
+    async with httpx.AsyncClient(timeout=35.0) as client:
         for model in GEMINI_MODELS:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
-            try:
-                resp = await client.post(url, json=payload)
-                if resp.status_code != 200:
-                    print(f"[bot voice] Model {model} failed: {resp.status_code} {resp.text[:250]}")
-                    continue
-                raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-                if raw_text.startswith("```"):
-                    raw_text = raw_text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
-                data = json.loads(raw_text)
-                if isinstance(data, dict) and isinstance(data.get("items"), list) and data["items"]:
-                    print(f"[bot voice] Success with model {model}")
-                    return data
-                if isinstance(data, dict) and data.get("title"):
-                    print(f"[bot voice] Success with model {model}")
-                    return {"transcript": data.get("transcript", text), "items": [data]}
-            except Exception as e:
-                print(f"[bot voice] Model {model} exception: {e}")
+            for attempt in range(2):
+                try:
+                    resp = await client.post(url, json=payload)
+                    if resp.status_code == 503 and attempt == 0:
+                        print(f"[bot voice] Model {model} 503 UNAVAILABLE, retrying in 1.5s...")
+                        await asyncio.sleep(1.5)
+                        continue
+                    if resp.status_code != 200:
+                        print(f"[bot voice] Model {model} failed: {resp.status_code} {resp.text[:250]}")
+                        break
+                    raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                    if raw_text.startswith("```"):
+                        raw_text = raw_text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+                    data = json.loads(raw_text)
+                    if isinstance(data, dict) and isinstance(data.get("items"), list) and data["items"]:
+                        print(f"[bot voice] Success with model {model}")
+                        return data
+                    if isinstance(data, dict) and data.get("title"):
+                        print(f"[bot voice] Success with model {model}")
+                        return {"transcript": data.get("transcript", text), "items": [data]}
+                    break
+                except Exception as e:
+                    print(f"[bot voice] Model {model} exception: {e}")
+                    break
     return None
 
 
@@ -346,7 +352,6 @@ async def cb_edit_profile(cb: CallbackQuery, state: FSMContext):
     await start_onboarding_flow(cb, state)
 
 
-# /start НЕ обнуляє профіль! Якщо профіль вже є — показує кнопку «Редагувати профіль»
 @dp.message(CommandStart())
 async def cmd_start(message: Message, state: FSMContext):
     uid = message.from_user.id
@@ -500,7 +505,7 @@ async def handle_voice(message: Message):
     parsed = await parse_food_items_gemini(audio_bytes=ogg_bytes, mime_type="audio/ogg")
     if not parsed:
         await wait_msg.edit_text(
-            "⚠️ Не вдалося розпізнати голос. Перевір <code>GEMINI_API_KEY</code> та логи на Railway.",
+            "⚠️ Не вдалося розпізнати голос (сервер AI тимчасово перевантажений або недоступний). Спробуй ще раз через кілька секунд.",
             parse_mode="HTML",
         )
         return
@@ -568,7 +573,7 @@ async def handle_text(message: Message):
     parsed = await parse_food_items_gemini(text=message.text)
     if not parsed:
         await wait_msg.edit_text(
-            "⚠️ Не вдалося розпізнати продукти. Перевір <code>GEMINI_API_KEY</code> та логи на Railway.",
+            "⚠️ Не вдалося розпізнати продукти (сервер AI тимчасово перевантажений). Спробуй ще раз.",
             parse_mode="HTML",
         )
         return

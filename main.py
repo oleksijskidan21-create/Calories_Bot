@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import json
 import os
@@ -46,9 +47,8 @@ GEMINI_MODELS = list(dict.fromkeys([
     m for m in [
         os.getenv("GEMINI_MODEL", "").strip(),
         "gemini-3.8-flash",
-        "gemini-3.0-flash",
         "gemini-2.5-flash",
-        "gemini-2.0-flash",
+        "gemini-2.0-flash-lite",
         "gemini-1.5-flash",
     ]
     if m
@@ -204,19 +204,25 @@ async def _call_gemini_json(parts: list[dict], tag: str = "gemini") -> Optional[
     async with httpx.AsyncClient(timeout=35.0) as client:
         for model in GEMINI_MODELS:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-            try:
-                resp = await client.post(url, json=payload)
-                if resp.status_code != 200:
-                    print(f"[{tag}] Model {model} error: {resp.status_code} {resp.text[:250]}")
-                    continue
-                raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-                if raw_text.startswith("```"):
-                    raw_text = raw_text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
-                data = json.loads(raw_text)
-                print(f"[{tag}] Success with model {model}")
-                return data
-            except Exception as e:
-                print(f"[{tag}] Model {model} exception: {e}")
+            for attempt in range(2):
+                try:
+                    resp = await client.post(url, json=payload)
+                    if resp.status_code == 503 and attempt == 0:
+                        print(f"[{tag}] Model {model} 503 UNAVAILABLE, retrying in 1.5s...")
+                        await asyncio.sleep(1.5)
+                        continue
+                    if resp.status_code != 200:
+                        print(f"[{tag}] Model {model} error: {resp.status_code} {resp.text[:250]}")
+                        break
+                    raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                    if raw_text.startswith("```"):
+                        raw_text = raw_text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+                    data = json.loads(raw_text)
+                    print(f"[{tag}] Success with model {model}")
+                    return data
+                except Exception as e:
+                    print(f"[{tag}] Model {model} exception: {e}")
+                    break
     return None
 
 
