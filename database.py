@@ -1,10 +1,7 @@
 import os
-import json
 import asyncpg
 from datetime import date
 from typing import Optional
-
-DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 
 _pool: Optional[asyncpg.Pool] = None
 
@@ -12,9 +9,12 @@ _pool: Optional[asyncpg.Pool] = None
 async def get_pool() -> asyncpg.Pool:
     global _pool
     if _pool is None:
-        if not DATABASE_URL:
+        db_url = os.getenv("DATABASE_URL", "").strip()
+        if db_url.startswith("postgres://"):
+            db_url = db_url.replace("postgres://", "postgresql://", 1)
+        if not db_url:
             raise RuntimeError("DATABASE_URL environment variable is not set!")
-        _pool = await asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=5)
+        _pool = await asyncpg.create_pool(db_url, min_size=1, max_size=5)
     return _pool
 
 
@@ -193,7 +193,7 @@ async def search_foods_db(q: str = "", category: str = "all", limit: int = 40) -
                 (q or "").strip(),
                 limit,
             )
-    return [dict(r) for r in rows]
+        return [dict(r) for r in rows]
 
 
 async def get_day_summary(user_id: int, log_date: str) -> dict:
@@ -261,7 +261,7 @@ async def add_food_entry(user_id: int, data: dict) -> int:
         row_id = await conn.fetchval(
             """
             INSERT INTO food_entries
-                (user_id, log_date, meal_type, name, portion_label, grams, kcal, protein, carbs, fat, fiber, sugar, salt, source)
+            (user_id, log_date, meal_type, name, portion_label, grams, kcal, protein, carbs, fat, fiber, sugar, salt, source)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
             RETURNING id
             """,
@@ -280,7 +280,7 @@ async def add_food_entry(user_id: int, data: dict) -> int:
             float(data.get("salt") or 0),
             data.get("source", "manual"),
         )
-    return int(row_id)
+        return int(row_id)
 
 
 async def bulk_delete_entries(user_id: int, entry_ids: list[int]) -> int:
@@ -293,7 +293,7 @@ async def bulk_delete_entries(user_id: int, entry_ids: list[int]) -> int:
             user_id,
             entry_ids,
         )
-    return int(res.split()[-1])
+        return int(res.split()[-1])
 
 
 async def bulk_move_entries(user_id: int, entry_ids: list[int], target_meal_type: str, target_date: Optional[str] = None) -> int:
@@ -316,7 +316,7 @@ async def bulk_move_entries(user_id: int, entry_ids: list[int], target_meal_type
                 entry_ids,
                 target_meal_type,
             )
-    return int(res.split()[-1])
+        return int(res.split()[-1])
 
 
 async def bulk_copy_entries(user_id: int, entry_ids: list[int], target_meal_type: str, target_date: str) -> int:
@@ -333,7 +333,7 @@ async def bulk_copy_entries(user_id: int, entry_ids: list[int], target_meal_type
             await conn.execute(
                 """
                 INSERT INTO food_entries
-                    (user_id, log_date, meal_type, name, portion_label, grams, kcal, protein, carbs, fat, fiber, sugar, salt, source)
+                (user_id, log_date, meal_type, name, portion_label, grams, kcal, protein, carbs, fat, fiber, sugar, salt, source)
                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
                 """,
                 user_id,
@@ -351,7 +351,7 @@ async def bulk_copy_entries(user_id: int, entry_ids: list[int], target_meal_type
                 r["salt"],
                 r["source"],
             )
-    return len(rows)
+        return len(rows)
 
 
 async def bulk_save_to_my_dishes(user_id: int, entry_ids: list[int]) -> int:
@@ -379,7 +379,7 @@ async def bulk_save_to_my_dishes(user_id: int, entry_ids: list[int]) -> int:
                 "salt": round(float(r["salt"] or 0) * scale, 2),
                 "source": "user_dish",
             })
-    return len(rows)
+        return len(rows)
 
 
 async def add_activity(user_id: int, log_date: str, title: str, minutes: int, kcal_burned: float) -> int:
@@ -394,7 +394,7 @@ async def add_activity(user_id: int, log_date: str, title: str, minutes: int, kc
             int(minutes),
             float(kcal_burned),
         )
-    return int(row_id)
+        return int(row_id)
 
 
 async def add_water(user_id: int, log_date: str, delta_ml: int) -> int:
@@ -406,14 +406,14 @@ async def add_water(user_id: int, log_date: str, delta_ml: int) -> int:
             INSERT INTO water_logs (user_id, log_date, water_ml)
             VALUES ($1, $2, GREATEST(0, $3))
             ON CONFLICT (user_id, log_date) DO UPDATE
-                SET water_ml = GREATEST(0, water_logs.water_ml + $3)
+            SET water_ml = GREATEST(0, water_logs.water_ml + $3)
             RETURNING water_ml
             """,
             user_id,
             log_date,
             int(delta_ml),
         )
-    return int(new_val or 0)
+        return int(new_val or 0)
 
 
 async def save_user_metrics(user_id: int, data: dict):
@@ -423,7 +423,7 @@ async def save_user_metrics(user_id: int, data: dict):
         await conn.execute(
             """
             INSERT INTO user_metrics
-                (user_id, log_date, weight, chest, waist, hips, fat_pct, neck, belly, visceral_fat, muscle_pct, water_pct, thigh, calf, arm)
+            (user_id, log_date, weight, chest, waist, hips, fat_pct, neck, belly, visceral_fat, muscle_pct, water_pct, thigh, calf, arm)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
             ON CONFLICT (user_id, log_date) DO UPDATE SET
                 weight = COALESCE(EXCLUDED.weight, user_metrics.weight),
@@ -465,7 +465,7 @@ async def get_user_metrics(user_id: int) -> list[dict]:
             "SELECT * FROM user_metrics WHERE user_id = $1 ORDER BY log_date ASC",
             user_id,
         )
-    return [dict(r) for r in rows]
+        return [dict(r) for r in rows]
 
 
 async def delete_user_metrics(user_id: int, log_date: str):
@@ -500,9 +500,9 @@ async def get_user_profile(user_id: int) -> dict:
     pool = await get_pool()
     async with pool.acquire() as conn:
         row = await conn.fetchrow("SELECT * FROM user_profiles WHERE user_id = $1", user_id)
-    if row:
-        return dict(row)
-    return {"user_id": user_id, "country": "ua", "goal": "deficit", "height": 175.0, "age": 30, "activity_factor": 1.25}
+        if row:
+            return dict(row)
+        return {"user_id": user_id, "country": "ua", "goal": "deficit", "height": 175.0, "age": 30, "activity_factor": 1.25}
 
 
 def estimate_macros_fallback(text: str) -> dict:

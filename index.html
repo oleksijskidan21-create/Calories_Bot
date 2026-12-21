@@ -698,7 +698,7 @@
       pointer-events: none;
     }
     .toast.show { transform: translateX(-50%) translateY(0); }
-      #barcodeReader video { width: 100% !important; height: auto !important; filter: none !important; -webkit-filter: none !important; object-fit: cover; border-radius: 12px; }
+      #barcodeReader video, #barcodeReader canvas { width: 100% !important; height: auto !important; filter: none !important; -webkit-filter: none !important; object-fit: cover; border-radius: 12px; color-scheme: normal; }
   </style>
 </head>
 <body>
@@ -1711,7 +1711,16 @@
       if (!html5QrScanner) html5QrScanner = new Html5Qrcode("barcodeReader");
       html5QrScanner.start(
         { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 250, height: 140 } },
+        {
+          fps: 10,
+          qrbox: { width: 260, height: 150 },
+          videoConstraints: {
+            facingMode: "environment",
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            advanced: [{ focusMode: "continuous" }]
+          }
+        },
         (decodedText) => {
           closeBarcodeScanner();
           applyBarcode(decodedText);

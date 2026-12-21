@@ -138,6 +138,7 @@ async def parse_food_items_gemini(text: str = "", audio_bytes: Optional[bytes] =
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(url, json=payload)
             if resp.status_code != 200:
+                print(f"[bot voice] Gemini API error: {resp.status_code} {resp.text}")
                 return None
             raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
             if raw_text.startswith("```"):

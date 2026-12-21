@@ -448,7 +448,8 @@ async def api_voice_food(user_id: int = Form(1001), file: UploadFile = File(...)
         return {"ok": False, "error": "GEMINI_API_KEY not configured"}
 
     audio_bytes = await file.read()
-    mime_type = file.content_type or "audio/webm"
+    raw_mime = (file.content_type or "audio/webm").split(";")[0].strip()
+    mime_type = raw_mime if raw_mime in ("audio/ogg", "audio/webm", "audio/mp4", "audio/mpeg", "audio/wav") else "audio/webm"
     b64_audio = base64.b64encode(audio_bytes).decode("utf-8")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
     prompt = (
@@ -474,6 +475,7 @@ async def api_voice_food(user_id: int = Form(1001), file: UploadFile = File(...)
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(url, json=payload)
             if resp.status_code != 200:
+                print(f"[voice-food] Gemini API error: {resp.status_code} {resp.text}")
                 return {"ok": False, "error": f"Gemini API error: {resp.status_code}"}
             raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
             if raw_text.startswith("```"):
