@@ -1,3 +1,5 @@
+import base64
+import json
 import os
 from contextlib import asynccontextmanager
 from datetime import date
@@ -7,7 +9,7 @@ import httpx
 import uvicorn
 from aiogram import Bot
 from aiogram.types import LabeledPrice
-from fastapi import FastAPI
+from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -39,6 +41,18 @@ ADMIN_IDS = {
     for x in os.getenv("ADMIN_IDS", "").split(",")
     if x.strip().isdigit()
 }
+
+GEMINI_MODELS = list(dict.fromkeys([
+    m for m in [
+        os.getenv("GEMINI_MODEL", "").strip(),
+        "gemini-3.8-flash",
+        "gemini-3.0-flash",
+        "gemini-2.5-flash",
+        "gemini-2.0-flash",
+        "gemini-1.5-flash",
+    ]
+    if m
+]))
 
 EXTRA_SEED_FOODS = [
     {"name": "Чай з імбиром та лимоном", "category": "product", "kcal": 5, "protein": 0.1, "carbs": 1.1, "fat": 0.0, "fiber": 0.1, "sugar": 0.5, "salt": 0.0},
@@ -176,6 +190,34 @@ class MetricsReq(BaseModel):
     thigh: Optional[float] = None
     calf: Optional[float] = None
     arm: Optional[float] = None
+
+
+async def _call_gemini_json(parts: list[dict], tag: str = "gemini") -> Optional[dict]:
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        print(f"[{tag}] GEMINI_API_KEY not configured")
+        return None
+    payload = {
+        "contents": [{"parts": parts}],
+        "generationConfig": {"responseMimeType": "application/json"},
+    }
+    async with httpx.AsyncClient(timeout=35.0) as client:
+        for model in GEMINI_MODELS:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+            try:
+                resp = await client.post(url, json=payload)
+                if resp.status_code != 200:
+                    print(f"[{tag}] Model {model} error: {resp.status_code} {resp.text[:250]}")
+                    continue
+                raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                if raw_text.startswith("```"):
+                    raw_text = raw_text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+                data = json.loads(raw_text)
+                print(f"[{tag}] Success with model {model}")
+                return data
+            except Exception as e:
+                print(f"[{tag}] Model {model} exception: {e}")
+    return None
 
 
 async def _fetch_openfoodfacts(query: str, country: str = "ua") -> list[dict]:
@@ -434,24 +476,13 @@ async def api_toggle_pro(user_id: int = 1001, enable: bool = True):
     return {"status": "ok", "is_pro": enable}
 
 
-
-from fastapi import UploadFile, File, Form
-
 @app.post("/api/voice-food")
 async def api_voice_food(user_id: int = Form(1001), file: UploadFile = File(...)):
-    import base64
-    import json
-
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    model = os.getenv("GEMINI_MODEL", "gemini-2.0-flash").strip()
-    if not api_key:
-        return {"ok": False, "error": "GEMINI_API_KEY not configured"}
-
     audio_bytes = await file.read()
     raw_mime = (file.content_type or "audio/webm").split(";")[0].strip()
     mime_type = raw_mime if raw_mime in ("audio/ogg", "audio/webm", "audio/mp4", "audio/mpeg", "audio/wav") else "audio/webm"
     b64_audio = base64.b64encode(audio_bytes).decode("utf-8")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+
     prompt = (
         "Прослухай аудіо, де користувач називає, що він з'їв або випив. "
         "Поверни ЛИШЕ валідний JSON без markdown-обгорток із полями: "
@@ -460,48 +491,92 @@ async def api_voice_food(user_id: int = Form(1001), file: UploadFile = File(...)
         '"carbs": число, "fat": число, "fiber": число, "sugar": число, "salt": число}. '
         "Якщо вагу не вказано, оціни стандартну порцію."
     )
-    payload = {
-        "contents": [
-            {
-                "parts": [
-                    {"text": prompt},
-                    {"inline_data": {"mime_type": mime_type, "data": b64_audio}},
-                ]
-            }
+    data = await _call_gemini_json(
+        [
+            {"text": prompt},
+            {"inline_data": {"mime_type": mime_type, "data": b64_audio}},
         ],
-        "generationConfig": {"responseMimeType": "application/json"},
-    }
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.post(url, json=payload)
-            if resp.status_code != 200:
-                print(f"[voice-food] Gemini API error: {resp.status_code} {resp.text}")
-                return {"ok": False, "error": f"Gemini API error: {resp.status_code}"}
-            raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-            if raw_text.startswith("```"):
-                raw_text = raw_text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
-            data = json.loads(raw_text)
+        tag="voice-food",
+    )
+    if not data:
+        return {"ok": False, "error": "Gemini API error"}
 
-        text = (data.get("transcript") or data.get("title") or "").strip()
+    text = (data.get("transcript") or data.get("title") or "").strip()
+    entry = {
+        "log_date": date.today().isoformat(),
+        "meal_type": "snack1",
+        "name": data.get("title", text[:40] or "Страва з голосу"),
+        "portion_label": f"{int(data.get('grams', 100))} г",
+        "grams": float(data.get("grams", 100)),
+        "kcal": float(data.get("calories", 0)),
+        "protein": float(data.get("protein", 0)),
+        "carbs": float(data.get("carbs", 0)),
+        "fat": float(data.get("fat", 0)),
+        "fiber": float(data.get("fiber", 0)),
+        "sugar": float(data.get("sugar", 0)),
+        "salt": float(data.get("salt", 0)),
+        "source": "ai_voice",
+    }
+    entry_id = await add_food_entry(user_id, entry)
+    return {"ok": True, "text": text, "entry_id": entry_id, "entry": entry}
+
+
+@app.post("/api/photo-food")
+async def api_photo_food(
+    user_id: int = Form(1001),
+    meal_type: str = Form("lunch"),
+    log_date: Optional[str] = Form(None),
+    file: UploadFile = File(...),
+):
+    img_bytes = await file.read()
+    raw_mime = (file.content_type or "image/jpeg").split(";")[0].strip()
+    mime_type = raw_mime if raw_mime in ("image/jpeg", "image/png", "image/webp") else "image/jpeg"
+    b64_img = base64.b64encode(img_bytes).decode("utf-8")
+
+    prompt = (
+        "Проаналізуй фото їжі та розбий на ОКРЕМІ продукти/страви. "
+        "Оціни реальну вагу в грамах, калорії, білки, вуглеводи, жири, клітковину, цукор та сіль. "
+        "Поверни ЛИШЕ валідний JSON без markdown-обгорток: "
+        '{"items": [{"title": "Назва страви", "grams": число, "calories": число, '
+        '"protein": число, "carbs": число, "fat": число, "fiber": число, "sugar": число, "salt": число}]}.'
+    )
+    data = await _call_gemini_json(
+        [
+            {"text": prompt},
+            {"inline_data": {"mime_type": mime_type, "data": b64_img}},
+        ],
+        tag="photo-food",
+    )
+    if not data:
+        return {"ok": False, "error": "Gemini API error"}
+
+    items = data.get("items") if isinstance(data.get("items"), list) else ([data] if data.get("title") else [])
+    if not items:
+        return {"ok": False, "error": "No food detected"}
+
+    target_date = log_date or date.today().isoformat()
+    saved = []
+    for it in items:
         entry = {
-            "log_date": date.today().isoformat(),
-            "meal_type": "snack1",
-            "name": data.get("title", text[:40] or "Страва з голосу"),
-            "portion_label": f"{int(data.get('grams', 100))} г",
-            "grams": float(data.get("grams", 100)),
-            "kcal": float(data.get("calories", 0)),
-            "protein": float(data.get("protein", 0)),
-            "carbs": float(data.get("carbs", 0)),
-            "fat": float(data.get("fat", 0)),
-            "fiber": float(data.get("fiber", 0)),
-            "sugar": float(data.get("sugar", 0)),
-            "salt": float(data.get("salt", 0)),
-            "source": "ai_voice",
+            "log_date": target_date,
+            "meal_type": meal_type or "lunch",
+            "name": str(it.get("title") or "Страва з фото"),
+            "portion_label": f"{int(round(float(it.get('grams', 100))))} г",
+            "grams": float(it.get("grams", 100)),
+            "kcal": float(it.get("calories", 0)),
+            "protein": float(it.get("protein", 0)),
+            "carbs": float(it.get("carbs", 0)),
+            "fat": float(it.get("fat", 0)),
+            "fiber": float(it.get("fiber", 0)),
+            "sugar": float(it.get("sugar", 0)),
+            "salt": float(it.get("salt", 0)),
+            "source": "ai_photo",
         }
         entry_id = await add_food_entry(user_id, entry)
-        return {"ok": True, "text": text, "entry_id": entry_id, "entry": entry}
-    except Exception as e:
-        return {"ok": False, "error": str(e)}
+        entry["id"] = entry_id
+        saved.append(entry)
+
+    return {"ok": True, "items": saved}
 
 
 if __name__ == "__main__":

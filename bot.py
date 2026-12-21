@@ -26,6 +26,8 @@ from database import (
     init_db,
     ensure_user,
     get_day_summary,
+    get_user_metrics,
+    get_user_profile,
     add_food_entry,
     add_water,
     bulk_delete_entries,
@@ -37,28 +39,26 @@ from database import (
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 
+# Актуальні моделі з автоматичним перебором (без необхідності задавати GEMINI_MODEL в Railway)
 GEMINI_MODELS = list(dict.fromkeys([
     m for m in [
         os.getenv("GEMINI_MODEL", "").strip(),
+        "gemini-3.8-flash",
+        "gemini-3.0-flash",
         "gemini-2.5-flash",
         "gemini-2.0-flash",
         "gemini-1.5-flash",
-        "gemini-1.5-flash-8b",
     ]
     if m
 ]))
 
-# ==========================================================
-# СЮДИ ВСТАВЛЯЙ file_id СВОЇХ СТІКЕРІВ
-# Щоб дізнатися file_id, просто надішли стікер своєму боту!
-# ==========================================================
 STICKERS = {
-    "welcome": "",   # привітання / вибір статі
-    "age": "",       # рік народження
-    "height": "",    # зріст
-    "weight": "",    # вага
-    "activity": "",  # активність
-    "done": "",      # профіль налаштовано
+    "welcome": "",
+    "age": "",
+    "height": "",
+    "weight": "",
+    "activity": "",
+    "done": "",
 }
 
 bot = Bot(token=BOT_TOKEN)
@@ -111,10 +111,6 @@ async def send_sticker_safe(message_or_cb, key: str):
         pass
 
 
-# ==========================================================
-# AI-РОЗБІР ТЕКСТУ ТА ГОЛОСУ ПО ОКРЕМИХ ПРОДУКТАХ (GEMINI)
-# З АВТОМАТИЧНИМ ПЕРЕБОРОМ МОДЕЛЕЙ
-# ==========================================================
 async def parse_food_items_gemini(text: str = "", audio_bytes: Optional[bytes] = None, mime_type: str = "audio/ogg") -> Optional[dict]:
     if not GEMINI_API_KEY:
         print("[bot voice] GEMINI_API_KEY is missing!")
@@ -149,7 +145,7 @@ async def parse_food_items_gemini(text: str = "", audio_bytes: Optional[bytes] =
             try:
                 resp = await client.post(url, json=payload)
                 if resp.status_code != 200:
-                    print(f"[bot voice] Model {model} failed: {resp.status_code} {resp.text[:200]}")
+                    print(f"[bot voice] Model {model} failed: {resp.status_code} {resp.text[:250]}")
                     continue
                 raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
                 if raw_text.startswith("```"):
@@ -217,9 +213,28 @@ async def format_multi_meal_response(user_id: int, entries: list[dict], transcri
     return "\n".join(lines)
 
 
-# ==========================================================
-# ХЕНДЛЕР ДЛЯ ОТРИМАННЯ file_id ТВІЇХ СТІКЕРІВ
-# ==========================================================
+async def start_onboarding_flow(message_or_cb, state: FSMContext):
+    await state.clear()
+    await send_sticker_safe(message_or_cb, "welcome")
+    kb = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="👨 Чоловік", callback_data="gender:m"),
+                InlineKeyboardButton(text="👩 Жінка", callback_data="gender:f"),
+            ]
+        ]
+    )
+    text = (
+        "⚙️ <b>Налаштування профілю</b>\n\n"
+        "Для персонального розрахунку норми обери свою стать:"
+    )
+    if isinstance(message_or_cb, CallbackQuery):
+        await message_or_cb.message.answer(text, parse_mode="HTML", reply_markup=kb)
+    else:
+        await message_or_cb.answer(text, parse_mode="HTML", reply_markup=kb)
+    await state.set_state(Onboarding.gender)
+
+
 @dp.message(F.sticker)
 async def get_sticker_id(message: Message):
     await message.answer(
@@ -229,9 +244,6 @@ async def get_sticker_id(message: Message):
     )
 
 
-# ==========================================================
-# ШВИДКІ КОМАНДИ БОТА (/summary, /water, /cancel_lm, /pro, /help)
-# ==========================================================
 @dp.message(Command("summary"))
 async def cmd_summary(message: Message):
     user_id = message.from_user.id
@@ -309,10 +321,11 @@ async def cmd_help(message: Message):
     await message.answer(
         "ℹ️ <b>Як користуватися CaloLaba:</b>\n\n"
         "• Напиши, що з'їв — можна одразу списком через кому.\n"
-        "• Надішли <b>голосове повідомлення</b> 🎤 (безкоштовно).\n"
-        "• Надішли <b>фото страви</b> 📷.\n\n"
+        "• Надішли <b>голосове повідомлення</b> 🎤.\n"
+        "• Надішли <b>фото страви</b> 📷 (у чат або прямо в Mini App).\n\n"
         "<b>Швидкі команди:</b>\n"
-        "/start — налаштувати профіль заново\n"
+        "/start — головне меню (не обнуляє профіль)\n"
+        "/profile — редагувати профіль\n"
         "/summary — підсумок за день\n"
         "/water — додати +250 мл води\n"
         "/cancel_lm — скасувати останній запис\n"
@@ -321,30 +334,52 @@ async def cmd_help(message: Message):
     )
 
 
-# ==========================================================
-# ОНБОРДИНГ (/start)
-# ==========================================================
+@dp.message(Command("profile"))
+async def cmd_profile(message: Message, state: FSMContext):
+    await ensure_user(message.from_user.id)
+    await start_onboarding_flow(message, state)
+
+
+@dp.callback_query(F.data == "edit_profile")
+async def cb_edit_profile(cb: CallbackQuery, state: FSMContext):
+    await cb.answer()
+    await start_onboarding_flow(cb, state)
+
+
+# /start НЕ обнуляє профіль! Якщо профіль вже є — показує кнопку «Редагувати профіль»
 @dp.message(CommandStart())
 async def cmd_start(message: Message, state: FSMContext):
-    await ensure_user(message.from_user.id)
+    uid = message.from_user.id
+    await ensure_user(uid)
     await state.clear()
-    await send_sticker_safe(message, "welcome")
-    kb = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="👨 Чоловік", callback_data="gender:m"),
-                InlineKeyboardButton(text="👩 Жінка", callback_data="gender:f"),
+
+    metrics = await get_user_metrics(uid)
+    has_profile = bool(metrics and any(m.get("weight") for m in metrics))
+
+    if has_profile:
+        last_w = next((m["weight"] for m in reversed(metrics) if m.get("weight")), None)
+        today_str = date.today().isoformat()
+        summary = await get_day_summary(uid, today_str)
+        totals = summary["totals"]
+        user = summary["user"]
+        k_goal = float(user.get("daily_kcal_goal") or 2150)
+
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="⚙️ Редагувати профіль", callback_data="edit_profile")]
             ]
-        ]
-    )
-    await message.answer(
-        "Привіт! Я <b>CaloLaba</b> — твій розумний щоденник харчування.\n"
-        "Ти можеш надсилати мені <b>фото</b>, <b>текст</b> або <b>голосові повідомлення</b> про їжу.\n\n"
-        "Для персонального розрахунку норми обери свою стать:",
-        parse_mode="HTML",
-        reply_markup=kb,
-    )
-    await state.set_state(Onboarding.gender)
+        )
+        await message.answer(
+            f"👋 З поверненням до <b>CaloLaba</b>!\n\n"
+            f"⚖️ Поточна вага: <b>{last_w:g} кг</b>\n"
+            f"🔥 Сьогодні: <b>{round(totals['kcal'])} / {round(k_goal)} ккал</b>\n"
+            f"💧 Вода: <b>{totals.get('water_ml', 0)} мл</b>\n\n"
+            f"Надішли <b>фото</b>, <b>текст</b> або <b>голосове повідомлення</b>, щоб записати їжу — або натисни кнопку нижче, якщо хочеш змінити дані профілю.",
+            parse_mode="HTML",
+            reply_markup=kb,
+        )
+    else:
+        await start_onboarding_flow(message, state)
 
 
 @dp.callback_query(Onboarding.gender, F.data.startswith("gender:"))
@@ -455,9 +490,6 @@ async def cb_activity(cb: CallbackQuery, state: FSMContext):
     await cb.answer()
 
 
-# ==========================================================
-# ЛОГУВАННЯ ЇЖІ: ГОЛОС, ТЕКСТ, ФОТО (ОКРЕМО ПО КОЖНОМУ ПРОДУКТУ)
-# ==========================================================
 @dp.message(F.voice)
 async def handle_voice(message: Message):
     wait_msg = await message.answer("🎤 Розпізнаю голосове повідомлення...")
@@ -581,12 +613,13 @@ async def process_successful_payment(message: Message):
 
 async def setup_bot_commands():
     commands = [
-        BotCommand(command="summary", description="📊 Підсумок за день"),
-        BotCommand(command="water", description="💧 Додати +250 мл води"),
-        BotCommand(command="cancel_lm", description="↩️ Скасувати останній запис"),
-        BotCommand(command="pro", description="👑 Підписка ПРЕМІУМ"),
-        BotCommand(command="start", description="⚙️ Налаштувати профіль"),
-        BotCommand(command="help", description="ℹ️ Довідка"),
+        BotCommand(command="summary", description="Підсумок за день"),
+        BotCommand(command="water", description="Додати +250 мл води"),
+        BotCommand(command="cancel_lm", description="Скасувати останній запис"),
+        BotCommand(command="profile", description="Редагувати профіль"),
+        BotCommand(command="pro", description="Підписка ПРЕМІУМ"),
+        BotCommand(command="start", description="Головне меню"),
+        BotCommand(command="help", description="Довідка"),
     ]
     await bot.set_my_commands(commands, scope=BotCommandScopeDefault())
 
