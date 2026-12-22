@@ -37,6 +37,7 @@ from database import (
 )
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
 ADMIN_IDS = {
     int(x.strip())
     for x in os.getenv("ADMIN_IDS", "").split(",")
@@ -46,12 +47,8 @@ ADMIN_IDS = {
 GEMINI_MODELS = list(dict.fromkeys([
     m for m in [
         os.getenv("GEMINI_MODEL", "").strip(),
-        "gemini-3.8-flash",
-        "gemini-2.5-flash",
-        "gemini-2.0-flash-lite",
-        "gemini-1.5-flash",
-    ]
-    if m
+        "gemini-3.5-flash-lite",
+    ] if m
 ]))
 
 EXTRA_SEED_FOODS = [
@@ -195,12 +192,14 @@ class MetricsReq(BaseModel):
 async def _call_gemini_json(parts: list[dict], tag: str = "gemini") -> Optional[dict]:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
-        print(f"[{tag}] GEMINI_API_KEY not configured")
+        print(f"[{tag}] GEMINI_API_KEY not configured", flush=True)
         return None
+
     payload = {
         "contents": [{"parts": parts}],
         "generationConfig": {"responseMimeType": "application/json"},
     }
+
     async with httpx.AsyncClient(timeout=35.0) as client:
         for model in GEMINI_MODELS:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
@@ -208,21 +207,41 @@ async def _call_gemini_json(parts: list[dict], tag: str = "gemini") -> Optional[
                 try:
                     resp = await client.post(url, json=payload)
                     if resp.status_code == 503 and attempt == 0:
-                        print(f"[{tag}] Model {model} 503 UNAVAILABLE, retrying in 1.5s...")
+                        print(f"[{tag}] Model {model} 503 UNAVAILABLE, retrying in 1.5s...", flush=True)
                         await asyncio.sleep(1.5)
                         continue
                     if resp.status_code != 200:
-                        print(f"[{tag}] Model {model} error: {resp.status_code} {resp.text[:250]}")
+                        print(f"[{tag}] Ошибка модели {model}: {resp.status_code} {resp.text[:300]}", flush=True)
                         break
+
                     raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
                     if raw_text.startswith("```"):
                         raw_text = raw_text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
                     data = json.loads(raw_text)
-                    print(f"[{tag}] Success with model {model}")
+                    print(f"[{tag}] Success with model {model}", flush=True)
                     return data
                 except Exception as e:
-                    print(f"[{tag}] Model {model} exception: {e}")
+                    print(f"[{tag}] Model {model} exception: {e}", flush=True)
                     break
+    return None
+
+
+async def _transcribe_groq_whisper(audio_bytes: bytes, filename: str, mime_type: str) -> Optional[str]:
+    if not GROQ_API_KEY:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(
+                "https://api.groq.com/openai/v1/audio/transcriptions",
+                headers={"Authorization": f"Bearer {GROQ_API_KEY}"},
+                files={"file": (filename, audio_bytes, mime_type)},
+                data={"model": "whisper-large-v3-turbo", "language": "uk"},
+            )
+            if resp.status_code == 200:
+                return (resp.json().get("text") or "").strip()
+            print(f"[voice-food] Groq Whisper error: {resp.status_code} {resp.text[:250]}", flush=True)
+    except Exception as e:
+        print(f"[voice-food] Groq Whisper exception: {e}", flush=True)
     return None
 
 
@@ -255,27 +274,27 @@ async def _fetch_openfoodfacts(query: str, country: str = "ua") -> list[dict]:
                 )
                 products = resp.json().get("products", []) if resp.status_code == 200 else []
 
-        for p in products:
-            name = (p.get("product_name_uk") or p.get("product_name") or "").strip()
-            nut = p.get("nutriments") or {}
-            kcal = nut.get("energy-kcal_100g") or nut.get("energy-kcal")
-            if not name or kcal is None:
-                continue
-            item = {
-                "name": name,
-                "category": "product",
-                "barcode": p.get("code"),
-                "kcal": round(float(kcal or 0), 1),
-                "protein": round(float(nut.get("proteins_100g") or 0), 1),
-                "carbs": round(float(nut.get("carbohydrates_100g") or 0), 1),
-                "fat": round(float(nut.get("fat_100g") or 0), 1),
-                "fiber": round(float(nut.get("fiber_100g") or 0), 1),
-                "sugar": round(float(nut.get("sugars_100g") or 0), 1),
-                "salt": round(float(nut.get("salt_100g") or 0), 2),
-                "source": "off",
-            }
-            results.append(item)
-            await upsert_catalog_food(item)
+            for p in products:
+                name = (p.get("product_name_uk") or p.get("product_name") or "").strip()
+                nut = p.get("nutriments") or {}
+                kcal = nut.get("energy-kcal_100g") or nut.get("energy-kcal")
+                if not name or kcal is None:
+                    continue
+                item = {
+                    "name": name,
+                    "category": "product",
+                    "barcode": p.get("code"),
+                    "kcal": round(float(kcal or 0), 1),
+                    "protein": round(float(nut.get("proteins_100g") or 0), 1),
+                    "carbs": round(float(nut.get("carbohydrates_100g") or 0), 1),
+                    "fat": round(float(nut.get("fat_100g") or 0), 1),
+                    "fiber": round(float(nut.get("fiber_100g") or 0), 1),
+                    "sugar": round(float(nut.get("sugars_100g") or 0), 1),
+                    "salt": round(float(nut.get("salt_100g") or 0), 2),
+                    "source": "off",
+                }
+                results.append(item)
+                await upsert_catalog_food(item)
     except Exception:
         pass
     return results
@@ -287,7 +306,7 @@ async def index():
         return FileResponse("static/index.html")
     if os.path.exists("index.html"):
         return FileResponse("index.html")
-    return HTMLResponse("<h1>index.html not found</h1>")
+    return HTMLResponse("# index.html not found")
 
 
 @app.get("/api/foods/search")
@@ -379,27 +398,30 @@ async def api_get_day(user_id: int = 1001, log_date: Optional[str] = None):
     data = await get_day_summary(user_id, d)
     if user_id in ADMIN_IDS:
         data["user"]["is_pro"] = True
-
     prof = await get_user_profile(user_id)
     goal = prof.get("goal", "deficit")
     height = float(prof.get("height", 175.0))
     age = int(prof.get("age", 30))
     factor = float(prof.get("activity_factor", 1.25))
-
     metrics = await get_user_metrics(user_id)
     if metrics:
         last = metrics[-1]
         prev = metrics[-2] if len(metrics) >= 2 else None
         w = last.get("weight")
-        delta = round(float(w) - float(prev["weight"]), 1) if (w is not None and prev and prev.get("weight") is not None) else 0.0
+        delta = (
+            round(float(w) - float(prev["weight"]), 1)
+            if (w is not None and prev and prev.get("weight") is not None)
+            else 0.0
+        )
         data["user"]["weight"] = w
         data["user"]["weight_delta"] = delta
         if w:
-            data["user"]["daily_kcal_goal"] = _calc_kcal_from_weight(float(w), height, age, factor, goal)
+            data["user"]["daily_kcal_goal"] = _calc_kcal_from_weight(
+                float(w), height, age, factor, goal
+            )
     else:
         data["user"]["weight"] = None
         data["user"]["weight_delta"] = 0.0
-
     data["user"]["goal_type"] = goal
     data["user"]["country"] = prof.get("country", "ua")
     return data
@@ -422,14 +444,18 @@ async def api_bulk_delete(req: BulkActionReq):
 
 @app.post("/api/food/bulk/move")
 async def api_bulk_move(req: BulkActionReq):
-    count = await bulk_move_entries(req.user_id, req.entry_ids, req.target_meal_type, req.target_date)
+    count = await bulk_move_entries(
+        req.user_id, req.entry_ids, req.target_meal_type, req.target_date
+    )
     return {"status": "ok", "moved": count}
 
 
 @app.post("/api/food/bulk/copy")
 async def api_bulk_copy(req: BulkActionReq):
     d = req.target_date or date.today().isoformat()
-    count = await bulk_copy_entries(req.user_id, req.entry_ids, req.target_meal_type, d)
+    count = await bulk_copy_entries(
+        req.user_id, req.entry_ids, req.target_meal_type, d
+    )
     return {"status": "ok", "copied": count}
 
 
@@ -483,10 +509,20 @@ async def api_toggle_pro(user_id: int = 1001, enable: bool = True):
 
 
 @app.post("/api/voice-food")
-async def api_voice_food(user_id: int = Form(1001), file: UploadFile = File(...)):
+async def api_voice_food(
+    user_id: int = Form(1001),
+    meal_type: str = Form("snack1"),
+    log_date: Optional[str] = Form(None),
+    file: UploadFile = File(...),
+):
     audio_bytes = await file.read()
     raw_mime = (file.content_type or "audio/webm").split(";")[0].strip()
-    mime_type = raw_mime if raw_mime in ("audio/ogg", "audio/webm", "audio/mp4", "audio/mpeg", "audio/wav") else "audio/webm"
+    mime_type = (
+        raw_mime
+        if raw_mime in ("audio/ogg", "audio/webm", "audio/mp4", "audio/mpeg", "audio/wav")
+        else "audio/webm"
+    )
+    filename = file.filename or ("voice.mp4" if "mp4" in mime_type else "voice.webm")
     b64_audio = base64.b64encode(audio_bytes).decode("utf-8")
 
     prompt = (
@@ -497,6 +533,7 @@ async def api_voice_food(user_id: int = Form(1001), file: UploadFile = File(...)
         '"carbs": число, "fat": число, "fiber": число, "sugar": число, "salt": число}. '
         "Якщо вагу не вказано, оціни стандартну порцію."
     )
+
     data = await _call_gemini_json(
         [
             {"text": prompt},
@@ -504,15 +541,23 @@ async def api_voice_food(user_id: int = Form(1001), file: UploadFile = File(...)
         ],
         tag="voice-food",
     )
+
+    # Fallback: Groq Whisper -> analyze_food_text_ai
     if not data:
-        return {"ok": False, "error": "Gemini API error"}
+        transcript = await _transcribe_groq_whisper(audio_bytes, filename, mime_type)
+        if transcript:
+            data = await analyze_food_text_ai(transcript)
+            data["transcript"] = transcript
+
+    if not data:
+        return {"ok": False, "error": "Voice recognition error (Gemini & Groq unavailable)"}
 
     text = (data.get("transcript") or data.get("title") or "").strip()
     entry = {
-        "log_date": date.today().isoformat(),
-        "meal_type": "snack1",
+        "log_date": log_date or date.today().isoformat(),
+        "meal_type": meal_type or "snack1",
         "name": data.get("title", text[:40] or "Страва з голосу"),
-        "portion_label": f"{int(data.get('grams', 100))} г",
+        "portion_label": f"{int(round(float(data.get('grams', 100))))} г",
         "grams": float(data.get("grams", 100)),
         "kcal": float(data.get("calories", 0)),
         "protein": float(data.get("protein", 0)),
@@ -536,7 +581,11 @@ async def api_photo_food(
 ):
     img_bytes = await file.read()
     raw_mime = (file.content_type or "image/jpeg").split(";")[0].strip()
-    mime_type = raw_mime if raw_mime in ("image/jpeg", "image/png", "image/webp") else "image/jpeg"
+    mime_type = (
+        raw_mime
+        if raw_mime in ("image/jpeg", "image/png", "image/webp")
+        else "image/jpeg"
+    )
     b64_img = base64.b64encode(img_bytes).decode("utf-8")
 
     prompt = (
@@ -546,6 +595,7 @@ async def api_photo_food(
         '{"items": [{"title": "Назва страви", "grams": число, "calories": число, '
         '"protein": число, "carbs": число, "fat": число, "fiber": число, "sugar": число, "salt": число}]}.'
     )
+
     data = await _call_gemini_json(
         [
             {"text": prompt},
