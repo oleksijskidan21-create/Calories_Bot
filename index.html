@@ -80,6 +80,11 @@
  .bonus-line { font-size: 12px; color: var(--green); font-weight: 700; margin-bottom: 8px; display: none; }
  .progress-bar { width: 100%; height: 6px; border-radius: 99px; background: #edf0ee; overflow: hidden; margin-bottom: 12px; }
  .progress-fill { height: 100%; border-radius: 99px; background: var(--green); transition: width .3s ease; }
+ .advice-box {
+ margin: -4px 0 12px; padding: 10px 12px; border-radius: 12px;
+ background: #fff4f4; border: 1px solid #ffd6d6; font-size: 13px;
+ line-height: 1.4; color: #4a1c1c; display: none;
+ }
  .macros-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
  .macro-col { text-align: left; }
  .macro-lbl { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
@@ -156,15 +161,31 @@
  .glass-sub { font-size: 10px; color: #365978; margin-top: 2px; }
  .glass-total { font-size: 12px; font-weight: 700; color: #2b6cb0; margin-top: 6px; }
  .water-btns { display: flex; flex-direction: column; gap: 8px; }
- .w-btn {
- border: none; background: #f6f7f5; border-radius: 14px; padding: 10px 12px;
- display: flex; align-items: center; justify-content: space-between; cursor: pointer; text-align: left;
+ .w-row {
+ background: #f6f7f5; border-radius: 14px; padding: 8px 10px;
+ display: flex; align-items: center; justify-content: space-between;
  }
  .w-btn-left { display: flex; align-items: center; gap: 10px; }
  .w-btn-ico { font-size: 18px; }
  .w-btn-val { font-size: 14px; font-weight: 800; color: var(--text); }
  .w-btn-lbl { font-size: 11px; color: var(--muted); }
- .w-btn-plus { font-size: 18px; color: var(--text); font-weight: 600; }
+ .w-ctrl { display: flex; align-items: center; gap: 6px; }
+ .w-round-btn {
+ width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--border);
+ background: #fff; color: var(--text); font-size: 18px; font-weight: 700;
+ display: flex; align-items: center; justify-content: center; cursor: pointer; line-height: 1;
+ }
+ .w-round-btn.plus { background: var(--blue-soft); border-color: #b7dcfb; color: #1967d2; }
+ .w-custom-row { display: flex; gap: 6px; margin-top: 10px; }
+ .w-custom-row input {
+ flex: 1; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--border);
+ font-size: 13px; background: #fff;
+ }
+ .w-custom-btn {
+ padding: 8px 14px; border-radius: 12px; border: 1px solid var(--border);
+ background: #fff; font-size: 16px; font-weight: 800; cursor: pointer;
+ }
+ .w-custom-btn.plus { background: var(--blue); border-color: var(--blue); color: #fff; }
 
  /* Activity & Weight Cards */
  .split-card { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
@@ -311,6 +332,7 @@
  .set-item:last-child { border-bottom: none; }
  .set-title { font-size: 15px; font-weight: 700; }
  .set-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+ .lang-select { padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border); font-weight: 700; font-size: 13px; background: #fff; }
  </style>
 </head>
 <body>
@@ -337,48 +359,49 @@
  <!-- Журнал -->
  <div class="card">
  <div class="card-head">
- <span class="card-title">Журнал</span>
+ <span class="card-title" data-i18n="journal">Журнал</span>
  <button class="card-chevron" onclick="openAnalysisModal()">›</button>
  </div>
  <div class="journal-top">
  <div class="journal-big"><span id="eatenBig" style="font-size:28px;color:var(--text);font-weight:800;">0</span> <span>/ <span id="goalBig">2 200</span></span></div>
- <div class="journal-left-lbl">Лишилось <b id="leftKcal">2 200 ккал</b></div>
+ <div class="journal-left-lbl" id="kcalLeftWrap"><span data-i18n="left">Лишилось</span> <b id="leftKcal">2 200 ккал</b></div>
  </div>
  <div class="bonus-line" id="bonusLine">🏃 +0 ккал від тренувань враховано</div>
  <div class="progress-bar"><div class="progress-fill" id="kcalProgress" style="width:0%;"></div></div>
+ <div class="advice-box" id="nutritionAdviceBox"></div>
  <div class="macros-row">
  <div class="macro-col">
- <div class="macro-lbl"><i class="dot p"></i>Білки</div>
- <div class="macro-val"><span id="mPVal" style="color:var(--text);font-weight:800;">0</span> <span>/ <span id="mPGoal">140</span> г</span></div>
+ <div class="macro-lbl"><i class="dot p"></i><span data-i18n="protein">Білки</span></div>
+ <div class="macro-val"><span id="mPVal" style="color:var(--text);font-weight:800;">0</span> <span>/ <span id="mPGoal">140</span> <span data-i18n="g">г</span></span></div>
  </div>
  <div class="macro-col">
- <div class="macro-lbl"><i class="dot f"></i>Жири</div>
- <div class="macro-val"><span id="mFVal" style="color:var(--text);font-weight:800;">0</span> <span>/ <span id="mFGoal">70</span> г</span></div>
+ <div class="macro-lbl"><i class="dot f"></i><span data-i18n="fat">Жири</span></div>
+ <div class="macro-val"><span id="mFVal" style="color:var(--text);font-weight:800;">0</span> <span>/ <span id="mFGoal">70</span> <span data-i18n="g">г</span></span></div>
  </div>
  <div class="macro-col">
- <div class="macro-lbl"><i class="dot c"></i>Вуглеводи</div>
- <div class="macro-val"><span id="mCVal" style="color:var(--text);font-weight:800;">0</span> <span>/ <span id="mCGoal">250</span> г</span></div>
+ <div class="macro-lbl"><i class="dot c"></i><span data-i18n="carbs">Вуглеводи</span></div>
+ <div class="macro-val"><span id="mCVal" style="color:var(--text);font-weight:800;">0</span> <span>/ <span id="mCGoal">250</span> <span data-i18n="g">г</span></span></div>
  </div>
  </div>
  <div class="meal-circles">
  <div class="meal-circle-item" onclick="openMealDetail('breakfast')">
  <div class="meal-ring breakfast" id="ring-breakfast"><span class="ico">🌅</span><span class="plus-dot">+</span></div>
- <div class="meal-c-title">Сніданок</div>
+ <div class="meal-c-title" data-i18n="breakfast">Сніданок</div>
  <div class="meal-c-kcal" id="ck-breakfast">0 ккал</div>
  </div>
  <div class="meal-circle-item" onclick="openMealDetail('lunch')">
  <div class="meal-ring lunch" id="ring-lunch"><span class="ico">☀️</span><span class="plus-dot">+</span></div>
- <div class="meal-c-title">Обід</div>
+ <div class="meal-c-title" data-i18n="lunch">Обід</div>
  <div class="meal-c-kcal" id="ck-lunch">0 ккал</div>
  </div>
  <div class="meal-circle-item" onclick="openMealDetail('dinner')">
  <div class="meal-ring dinner" id="ring-dinner"><span class="ico">🌙</span><span class="plus-dot">+</span></div>
- <div class="meal-c-title">Вечеря</div>
+ <div class="meal-c-title" data-i18n="dinner">Вечеря</div>
  <div class="meal-c-kcal" id="ck-dinner">0 ккал</div>
  </div>
  <div class="meal-circle-item" onclick="openMealDetail('snack1')">
  <div class="meal-ring snack" id="ring-snack1"><span class="ico">🍪</span><span class="plus-dot">+</span></div>
- <div class="meal-c-title">Перекуси</div>
+ <div class="meal-c-title" data-i18n="snacks">Перекуси</div>
  <div class="meal-c-kcal" id="ck-snack">0 ккал</div>
  </div>
  </div>
@@ -387,8 +410,8 @@
  <!-- Вода -->
  <div class="card">
  <div class="card-head">
- <span class="card-title">Вода</span>
- <button class="card-chevron" onclick="addWater(-250)" title="Скасувати -250 мл">↺</button>
+ <span class="card-title" data-i18n="water">Вода</span>
+ <button class="card-chevron" onclick="addWater(-250)" title="-250 мл">↺</button>
  </div>
  <div class="water-grid">
  <div class="glass-wrap">
@@ -396,43 +419,57 @@
  <div class="glass-fill" id="waterFill" style="height:0%;"></div>
  <div class="glass-text">
  <div class="glass-rem" id="waterRem">2 000 мл</div>
- <div class="glass-sub">залишилось</div>
+ <div class="glass-sub" data-i18n="rem_water">залишилось</div>
  <div class="glass-total" id="waterGoalLbl">2,0 л</div>
  </div>
  </div>
  </div>
  <div class="water-btns">
- <button class="w-btn" onclick="addWater(250)">
- <div class="w-btn-left"><span class="w-btn-ico">🥛</span><div><div class="w-btn-val">250 мл</div><div class="w-btn-lbl">Склянка</div></div></div>
- <span class="w-btn-plus">+</span>
- </button>
- <button class="w-btn" onclick="addWater(200)">
- <div class="w-btn-left"><span class="w-btn-ico">☕</span><div><div class="w-btn-val">200 мл</div><div class="w-btn-lbl">Чашка</div></div></div>
- <span class="w-btn-plus">+</span>
- </button>
- <button class="w-btn" onclick="addWater(500)">
- <div class="w-btn-left"><span class="w-btn-ico">💧</span><div><div class="w-btn-val">500 мл</div><div class="w-btn-lbl">Пляшка</div></div></div>
- <span class="w-btn-plus">+</span>
- </button>
+ <div class="w-row">
+ <div class="w-btn-left"><span class="w-btn-ico">🥛</span><div><div class="w-btn-val">250 <span data-i18n="ml">мл</span></div><div class="w-btn-lbl" data-i18n="glass">Склянка</div></div></div>
+ <div class="w-ctrl">
+ <button class="w-round-btn" onclick="addWater(-250)">−</button>
+ <button class="w-round-btn plus" onclick="addWater(250)">+</button>
  </div>
+ </div>
+ <div class="w-row">
+ <div class="w-btn-left"><span class="w-btn-ico">☕</span><div><div class="w-btn-val">200 <span data-i18n="ml">мл</span></div><div class="w-btn-lbl" data-i18n="cup">Чашка</div></div></div>
+ <div class="w-ctrl">
+ <button class="w-round-btn" onclick="addWater(-200)">−</button>
+ <button class="w-round-btn plus" onclick="addWater(200)">+</button>
+ </div>
+ </div>
+ <div class="w-row">
+ <div class="w-btn-left"><span class="w-btn-ico">💧</span><div><div class="w-btn-val">500 <span data-i18n="ml">мл</span></div><div class="w-btn-lbl" data-i18n="bottle">Пляшка</div></div></div>
+ <div class="w-ctrl">
+ <button class="w-round-btn" onclick="addWater(-500)">−</button>
+ <button class="w-round-btn plus" onclick="addWater(500)">+</button>
+ </div>
+ </div>
+ </div>
+ </div>
+ <div class="w-custom-row">
+ <input id="customWaterInput" type="number" min="1" step="10" data-i18n-ph="custom_water_ph" placeholder="Свій об'єм (мл)" />
+ <button class="w-custom-btn" onclick="applyCustomWater(-1)">−</button>
+ <button class="w-custom-btn plus" onclick="applyCustomWater(1)">+</button>
  </div>
  </div>
 
  <!-- Активність -->
  <div class="card">
  <div class="card-head">
- <span class="card-title">Активність</span>
+ <span class="card-title" data-i18n="activity">Активність</span>
  <button class="card-chevron" onclick="openActivityModal()">›</button>
  </div>
  <div class="split-card">
  <div>
- <div class="big-stat"><span id="actKcalBig" style="font-size:26px;color:var(--text);font-weight:800;">0</span> <span>ккал спалено</span></div>
- <div class="sub-stat">Автоматично додається до норми калорій</div>
- <button class="chip-btn" onclick="openActivityModal()">+ Тренування</button>
+ <div class="big-stat"><span id="actKcalBig" style="font-size:26px;color:var(--text);font-weight:800;">0</span> <span data-i18n="kcal_burned">ккал спалено</span></div>
+ <div class="sub-stat" data-i18n="act_sub">Автоматично додається до норми калорій</div>
+ <button class="chip-btn" onclick="openActivityModal()" data-i18n="add_workout">+ Тренування</button>
  </div>
  <div style="text-align:right;">
  <div class="dots-14" id="actDots"></div>
- <div class="dots-lbl"><span>14 днів</span><span>сьогодні</span></div>
+ <div class="dots-lbl"><span data-i18n="d14">14 днів</span><span data-i18n="today_l">сьогодні</span></div>
  </div>
  </div>
  </div>
@@ -440,18 +477,18 @@
  <!-- Вага -->
  <div class="card">
  <div class="card-head">
- <span class="card-title">Вага</span>
+ <span class="card-title" data-i18n="weight">Вага</span>
  <button class="card-chevron" onclick="switchPage('stats')">›</button>
  </div>
  <div class="split-card">
  <div>
- <div class="big-stat"><span id="weightBig" style="font-size:26px;color:var(--text);font-weight:800;">—</span> <span>кг</span></div>
- <div class="sub-stat" id="weightTrendSub">Додайте заміри для графіка тренду</div>
- <button class="chip-btn" onclick="switchPage('stats')">+ Вага</button>
+ <div class="big-stat"><span id="weightBig" style="font-size:26px;color:var(--text);font-weight:800;">—</span> <span data-i18n="kg">кг</span></div>
+ <div class="sub-stat" id="weightTrendSub" data-i18n="weight_sub">Додайте заміри для графіка тренду</div>
+ <button class="chip-btn" onclick="switchPage('stats')" data-i18n="add_weight">+ Вага</button>
  </div>
  <div style="text-align:right;">
  <div class="dots-14" id="weightDots"></div>
- <div class="dots-lbl"><span>14 днів</span><span>сьогодні</span></div>
+ <div class="dots-lbl"><span data-i18n="d14">14 днів</span><span data-i18n="today_l">сьогодні</span></div>
  </div>
  </div>
  </div>
@@ -459,18 +496,18 @@
  <!-- Тіло -->
  <div class="card">
  <div class="card-head">
- <span class="card-title">Тіло</span>
+ <span class="card-title" data-i18n="body">Тіло</span>
  <button class="card-chevron" onclick="switchPage('stats')">›</button>
  </div>
- <div class="body-row"><span>Талія</span><button class="body-add" id="b-waist" onclick="switchPage('stats')">+ Додати</button></div>
- <div class="body-row"><span>Стегна</span><button class="body-add" id="b-hips" onclick="switchPage('stats')">+ Додати</button></div>
- <div class="body-row"><span>Груди</span><button class="body-add" id="b-chest" onclick="switchPage('stats')">+ Додати</button></div>
+ <div class="body-row"><span data-i18n="waist">Талія</span><button class="body-add" id="b-waist" onclick="switchPage('stats')" data-i18n="add_short">+ Додати</button></div>
+ <div class="body-row"><span data-i18n="hips">Стегна</span><button class="body-add" id="b-hips" onclick="switchPage('stats')" data-i18n="add_short">+ Додати</button></div>
+ <div class="body-row"><span data-i18n="chest">Груди</span><button class="body-add" id="b-chest" onclick="switchPage('stats')" data-i18n="add_short">+ Додати</button></div>
  </div>
 
  <!-- Оцінка харчування -->
  <div class="card">
  <div class="card-head">
- <span class="card-title">Оцінка харчування</span>
+ <span class="card-title" data-i18n="nut_eval">Оцінка харчування</span>
  <button class="info-btn" onclick="openAnalysisModal()">i</button>
  </div>
  <div id="nutritionList"></div>
@@ -478,8 +515,8 @@
 
  <!-- Записи за день -->
  <div class="ration-head">
- <h2><input type="checkbox" class="chk" id="selectAllChk" onchange="toggleSelectAll(this.checked)" /> Записи за день</h2>
- <button style="border:none;background:none;color:var(--green);font-weight:800;font-size:13px;cursor:pointer;" onclick="openSearchModal('breakfast')">+ Додати</button>
+ <h2><input type="checkbox" class="chk" id="selectAllChk" onchange="toggleSelectAll(this.checked)" /> <span data-i18n="day_entries">Записи за день</span></h2>
+ <button style="border:none;background:none;color:var(--green);font-weight:800;font-size:13px;cursor:pointer;" onclick="openSearchModal('breakfast')" data-i18n="add_short">+ Додати</button>
  </div>
  <div id="mealsContainer"></div>
  </div>
@@ -501,39 +538,39 @@
  </div>
  <div class="card">
  <div class="journal-top" style="margin-bottom:6px;">
- <div class="journal-big" style="font-size:22px;"><span id="mdEaten" style="font-size:22px;color:var(--text);font-weight:800;">0</span> <span>/ <span id="mdGoal">500</span> ккал</span></div>
+ <div class="journal-big" style="font-size:22px;"><span id="mdEaten" style="font-size:22px;color:var(--text);font-weight:800;">0</span> <span>/ <span id="mdGoal">500</span> <span data-i18n="kcal">ккал</span></span></div>
  </div>
  <div class="progress-bar"><div class="progress-fill" id="mdProgress" style="width:0%;"></div></div>
  <div class="macros-row" style="margin-bottom:0;">
- <div class="macro-col"><div class="macro-lbl"><i class="dot p"></i>Білки</div><div class="macro-val" id="mdP">0 г</div></div>
- <div class="macro-col"><div class="macro-lbl"><i class="dot f"></i>Жири</div><div class="macro-val" id="mdF">0 г</div></div>
- <div class="macro-col"><div class="macro-lbl"><i class="dot c"></i>Вуглеводи</div><div class="macro-val" id="mdC">0 г</div></div>
+ <div class="macro-col"><div class="macro-lbl"><i class="dot p"></i><span data-i18n="protein">Білки</span></div><div class="macro-val" id="mdP">0 г</div></div>
+ <div class="macro-col"><div class="macro-lbl"><i class="dot f"></i><span data-i18n="fat">Жири</span></div><div class="macro-val" id="mdF">0 г</div></div>
+ <div class="macro-col"><div class="macro-lbl"><i class="dot c"></i><span data-i18n="carbs">Вуглеводи</span></div><div class="macro-val" id="mdC">0 г</div></div>
  </div>
  </div>
  <div class="card">
  <div class="card-head">
- <span class="card-title">Що ми з'їли</span>
- <button style="border:none;background:none;color:var(--green);font-weight:800;font-size:13px;cursor:pointer;" onclick="openSearchModal(activeDetailMeal)">+ Додати страву</button>
+ <span class="card-title" data-i18n="what_we_ate">Що ми з'їли</span>
+ <button style="border:none;background:none;color:var(--green);font-weight:800;font-size:13px;cursor:pointer;" onclick="openSearchModal(activeDetailMeal)" data-i18n="add_dish">+ Додати страву</button>
  </div>
  <div id="mdItemsList"></div>
  </div>
  <div class="card" id="mdNutrientsCard">
- <div class="card-head"><span class="card-title">Вітаміни, мінерали та інше</span></div>
+ <div class="card-head"><span class="card-title" data-i18n="vitamins_title">Вітаміни, мінерали та інше</span></div>
  <div id="mdNutrientsList"></div>
  </div>
  </div>
 
  <!-- PAGE 2: РЕЦЕПТИ / БАЗА -->
  <div id="page-db" class="page">
- <div class="topbar"><h2 style="margin:0;font-size:20px;">🍳 Рецепти та база</h2></div>
+ <div class="topbar"><h2 style="margin:0;font-size:20px;" data-i18n="recipes_db">🍳 Рецепти та база</h2></div>
  <div class="db-tabs">
- <div class="db-tab active" onclick="setDbTab(this, 'dish')">Мої страви</div>
- <div class="db-tab" onclick="setDbTab(this, 'recipe')">Рецепти</div>
- <div class="db-tab" onclick="setDbTab(this, 'product')">Продукти</div>
+ <div class="db-tab active" onclick="setDbTab(this, 'dish')" data-i18n="my_dishes">Мої страви</div>
+ <div class="db-tab" onclick="setDbTab(this, 'recipe')" data-i18n="recipes">Рецепти</div>
+ <div class="db-tab" onclick="setDbTab(this, 'product')" data-i18n="products">Продукти</div>
  </div>
  <div class="card">
- <div class="field" style="margin-bottom:6px;"><input id="dbSearchInput" placeholder="Пошук (напр. сирники, борщ, голубці)..." oninput="debouncedDbSearch()" /></div>
- <button class="btn-ai" onclick="aiLookupFromDb()">✨ Не знайшли? Порахувати через AI</button>
+ <div class="field" style="margin-bottom:6px;"><input id="dbSearchInput" data-i18n-ph="search_ph" placeholder="Пошук (напр. сирники, борщ, голубці)..." oninput="debouncedDbSearch()" /></div>
+ <button class="btn-ai" onclick="aiLookupFromDb()" data-i18n="ai_calc">✨ Не знайшли? Порахувати через AI</button>
  </div>
  <div class="card" id="dbResultsList" style="padding:6px 14px;"></div>
  </div>
@@ -541,45 +578,53 @@
  <!-- PAGE 3: СТАТИСТИКА ТА ЗАМІРИ -->
  <div id="page-stats" class="page">
  <div class="topbar">
- <h2 style="margin:0;font-size:20px;">📊 Статистика</h2>
+ <h2 style="margin:0;font-size:20px;" data-i18n="stats_title">📊 Статистика</h2>
  <button class="pill-chip pro" onclick="openProModal()">👑 PRO</button>
  </div>
  <div class="card">
- <div class="card-head"><span class="card-title">Графік ваги (кг)</span></div>
+ <div class="card-head"><span class="card-title" data-i18n="weight_chart">Графік ваги (кг)</span></div>
  <svg id="weightChart" viewBox="0 0 320 140" style="width:100%;height:140px;background:#fafbfa;border-radius:12px;"></svg>
  <div id="weightEmpty" style="font-size:12px;color:var(--muted);margin-top:6px;">Внесіть вагу нижче, щоб побачити графік.</div>
  </div>
  <div class="card">
- <div class="card-head"><span class="card-title">Мої дані та заміри</span></div>
- <div class="metric-row"><label>Вага [кг]</label><input id="m-weight" type="number" step="0.1" placeholder="111.5" /></div>
- <div class="metric-row"><label>Окружність грудей [см]</label><input id="m-chest" type="number" step="0.1" placeholder="—" /></div>
- <div class="metric-row"><label>Окружність талії [см]</label><input id="m-waist" type="number" step="0.1" placeholder="—" /></div>
- <div class="metric-row"><label>Окружність сідниць [см]</label><input id="m-hips" type="number" step="0.1" placeholder="—" /></div>
- <div class="metric-row"><label>Жири [%]</label><input id="m-fat_pct" type="number" step="0.1" placeholder="—" /></div>
- <div class="metric-row"><label>Окружність шиї [см]</label><input id="m-neck" type="number" step="0.1" placeholder="—" /></div>
- <div class="metric-row"><label>Окружність живота [см]</label><input id="m-belly" type="number" step="0.1" placeholder="—" /></div>
- <div class="metric-row"><label>Вісцеральний жир [%]</label><input id="m-visceral_fat" type="number" step="0.1" placeholder="—" /></div>
- <div class="metric-row"><label>М'язи [%]</label><input id="m-muscle_pct" type="number" step="0.1" placeholder="—" /></div>
- <div class="metric-row"><label>Вода [%]</label><input id="m-water_pct" type="number" step="0.1" placeholder="—" /></div>
- <div class="metric-row"><label>Окружність стегна [см]</label><input id="m-thigh" type="number" step="0.1" placeholder="—" /></div>
- <div class="metric-row"><label>Окружність гомілки [см]</label><input id="m-calf" type="number" step="0.1" placeholder="—" /></div>
- <div class="metric-row"><label>Окружність руки [см]</label><input id="m-arm" type="number" step="0.1" placeholder="—" /></div>
- <button class="btn-primary" style="margin-top:12px;" onclick="saveMetrics()">💾 Зберегти заміри</button>
+ <div class="card-head"><span class="card-title" data-i18n="my_metrics">Мої дані та заміри</span></div>
+ <div class="metric-row"><label data-i18n="weight_kg">Вага [кг]</label><input id="m-weight" type="number" step="0.1" placeholder="111.5" /></div>
+ <div class="metric-row"><label data-i18n="chest_cm">Окружність грудей [см]</label><input id="m-chest" type="number" step="0.1" placeholder="—" /></div>
+ <div class="metric-row"><label data-i18n="waist_cm">Окружність талії [см]</label><input id="m-waist" type="number" step="0.1" placeholder="—" /></div>
+ <div class="metric-row"><label data-i18n="hips_cm">Окружність сідниць [см]</label><input id="m-hips" type="number" step="0.1" placeholder="—" /></div>
+ <div class="metric-row"><label data-i18n="fat_pct">Жири [%]</label><input id="m-fat_pct" type="number" step="0.1" placeholder="—" /></div>
+ <div class="metric-row"><label data-i18n="neck_cm">Окружність шиї [см]</label><input id="m-neck" type="number" step="0.1" placeholder="—" /></div>
+ <div class="metric-row"><label data-i18n="belly_cm">Окружність живота [см]</label><input id="m-belly" type="number" step="0.1" placeholder="—" /></div>
+ <div class="metric-row"><label data-i18n="visceral_fat">Вісцеральний жир [%]</label><input id="m-visceral_fat" type="number" step="0.1" placeholder="—" /></div>
+ <div class="metric-row"><label data-i18n="muscle_pct">М'язи [%]</label><input id="m-muscle_pct" type="number" step="0.1" placeholder="—" /></div>
+ <div class="metric-row"><label data-i18n="water_pct">Вода [%]</label><input id="m-water_pct" type="number" step="0.1" placeholder="—" /></div>
+ <div class="metric-row"><label data-i18n="thigh_cm">Окружність стегна [см]</label><input id="m-thigh" type="number" step="0.1" placeholder="—" /></div>
+ <div class="metric-row"><label data-i18n="calf_cm">Окружність гомілки [см]</label><input id="m-calf" type="number" step="0.1" placeholder="—" /></div>
+ <div class="metric-row"><label data-i18n="arm_cm">Окружність руки [см]</label><input id="m-arm" type="number" step="0.1" placeholder="—" /></div>
+ <button class="btn-primary" style="margin-top:12px;" onclick="saveMetrics()" data-i18n="save_metrics">💾 Зберегти заміри</button>
  </div>
  </div>
 
  <!-- PAGE 4: НАЛАШТУВАННЯ -->
  <div id="page-settings" class="page">
- <div class="topbar"><h2 style="margin:0;font-size:20px;">☰ Налаштування</h2></div>
+ <div class="topbar"><h2 style="margin:0;font-size:20px;" data-i18n="settings_title">☰ Налаштування</h2></div>
  <div class="card" style="text-align:center;">
  <div style="font-size:18px;font-weight:800;margin-bottom:4px;">🥗 CaloLaba</div>
  <div id="proStatusText" style="font-size:13px;color:var(--muted);margin-bottom:12px;">Перевірка підписки...</div>
- <button class="btn-primary" style="background:#f6c324;color:#2b2100;" onclick="openProModal()">👑 Керувати ПРЕМІУМ</button>
+ <button class="btn-primary" style="background:#f6c324;color:#2b2100;" onclick="openProModal()" data-i18n="manage_pro">👑 Керувати ПРЕМІУМ</button>
  </div>
  <div class="card">
- <div class="set-item" onclick="openAnalysisModal()"><div><div class="set-title">🔥 Ціль і параметри</div><div class="set-sub">Денна норма калорій, БЖУ та води</div></div><span>›</span></div>
- <div class="set-item" onclick="switchPage('stats')"><div><div class="set-title">📏 Мої дані</div><div class="set-sub">Вага, окружності, жири %, м'язи %</div></div><span>›</span></div>
- <div class="set-item" onclick="switchPage('db')"><div><div class="set-title">📖 Рецепти та Мої страви</div><div class="set-sub">Швидке додавання в раціон</div></div><span>›</span></div>
+ <div class="set-item" style="cursor:default;">
+ <div><div class="set-title" data-i18n="language">🌐 Мова інтерфейсу</div><div class="set-sub" data-i18n="language_sub">Українська, English, Polski</div></div>
+ <select id="langSelect" class="lang-select" onchange="setLanguage(this.value)">
+ <option value="uk">🇺🇦 Українська</option>
+ <option value="en">🇬🇧 English</option>
+ <option value="pl">🇵🇱 Polski</option>
+ </select>
+ </div>
+ <div class="set-item" onclick="openAnalysisModal()"><div><div class="set-title" data-i18n="goal_params">🔥 Ціль і параметри</div><div class="set-sub" data-i18n="goal_sub">Денна норма калорій, БЖУ та води</div></div><span>›</span></div>
+ <div class="set-item" onclick="switchPage('stats')"><div><div class="set-title" data-i18n="my_data">📏 Мої дані</div><div class="set-sub" data-i18n="my_data_sub">Вага, окружності, жири %, м'язи %</div></div><span>›</span></div>
+ <div class="set-item" onclick="switchPage('db')"><div><div class="set-title" data-i18n="recipes_my">📖 Рецепти та Мої страви</div><div class="set-sub" data-i18n="recipes_sub">Швидке додавання в раціон</div></div><span>›</span></div>
  </div>
  </div>
 
@@ -600,10 +645,10 @@
  <!-- Floating Bottom Navigation -->
  <div class="bottom-float">
  <div class="nav-pill">
- <button class="nav-btn active" id="nav-diary" onclick="switchPage('diary')"><span class="ni">📓</span>Щоденник</button>
- <button class="nav-btn" id="nav-db" onclick="switchPage('db')"><span class="ni">🍳</span>Рецепти</button>
- <button class="nav-btn" id="nav-stats" onclick="switchPage('stats')"><span class="ni">📊</span>Статистика</button>
- <button class="nav-btn" id="nav-settings" onclick="switchPage('settings')"><span class="ni">☰</span>Меню</button>
+ <button class="nav-btn active" id="nav-diary" onclick="switchPage('diary')"><span class="ni">📓</span><span data-i18n="nav_diary">Щоденник</span></button>
+ <button class="nav-btn" id="nav-db" onclick="switchPage('db')"><span class="ni">🍳</span><span data-i18n="nav_db">Рецепти</span></button>
+ <button class="nav-btn" id="nav-stats" onclick="switchPage('stats')"><span class="ni">📊</span><span data-i18n="nav_stats">Статистика</span></button>
+ <button class="nav-btn" id="nav-settings" onclick="switchPage('settings')"><span class="ni">☰</span><span data-i18n="nav_menu">Меню</span></button>
  </div>
  <button class="fab-search" onclick="openSearchModal(activeDetailMeal || 'breakfast')" title="Пошук та додавання">🔍</button>
  </div>
@@ -766,6 +811,113 @@
  const firstName = tg?.initDataUnsafe?.user?.first_name || "C";
  document.getElementById("userAvatar").textContent = (firstName[0] || "C").toUpperCase();
 
+ // ---- I18N ----
+ const I18N = {
+ uk: {
+ today: "Сьогодні", journal: "Журнал", left: "Лишилось", exceeded: "Перевищено на",
+ protein: "Білки", fat: "Жири", carbs: "Вуглеводи", g: "г", kcal: "ккал", ml: "мл", kg: "кг",
+ breakfast: "Сніданок", lunch: "Обід", dinner: "Вечеря", snacks: "Перекуси",
+ water: "Вода", rem_water: "залишилось", glass: "Склянка", cup: "Чашка", bottle: "Пляшка",
+ custom_water_ph: "Свій об'єм (мл)", activity: "Активність", kcal_burned: "ккал спалено",
+ act_sub: "Автоматично додається до норми калорій", add_workout: "+ Тренування",
+ d14: "14 днів", today_l: "сьогодні", weight: "Вага", weight_sub: "Додайте заміри для графіка тренду",
+ add_weight: "+ Вага", body: "Тіло", waist: "Талія", hips: "Стегна", chest: "Груди",
+ add_short: "+ Додати", nut_eval: "Оцінка харчування", day_entries: "Записи за день",
+ what_we_ate: "Що ми з'їли", add_dish: "+ Додати страву", vitamins_title: "Вітаміни, мінерали та інше",
+ recipes_db: "🍳 Рецепти та база", my_dishes: "Мої страви", recipes: "Рецепти", products: "Продукти",
+ search_ph: "Пошук (напр. сирники, борщ, голубці)...", ai_calc: "✨ Не знайшли? Порахувати через AI",
+ stats_title: "📊 Статистика", weight_chart: "Графік ваги (кг)", my_metrics: "Мої дані та заміри",
+ weight_kg: "Вага [кг]", chest_cm: "Окружність грудей [см]", waist_cm: "Окружність талії [см]",
+ hips_cm: "Окружність сідниць [см]", fat_pct: "Жири [%]", neck_cm: "Окружність шиї [см]",
+ belly_cm: "Окружність живота [см]", visceral_fat: "Вісцеральний жир [%]", muscle_pct: "М'язи [%]",
+ water_pct: "Вода [%]", thigh_cm: "Окружність стегна [см]", calf_cm: "Окружність гомілки [см]",
+ arm_cm: "Окружність руки [см]", save_metrics: "💾 Зберегти заміри", settings_title: "☰ Налаштування",
+ manage_pro: "👑 Керувати ПРЕМІУМ", language: "🌐 Мова інтерфейсу", language_sub: "Українська, English, Polski",
+ goal_params: "🔥 Ціль і параметри", goal_sub: "Денна норма калорій, БЖУ та води",
+ my_data: "📏 Мої дані", my_data_sub: "Вага, окружності, жири %, м'язи %",
+ recipes_my: "📖 Рецепти та Мої страви", recipes_sub: "Швидке додавання в раціон",
+ nav_diary: "Щоденник", nav_db: "Рецепти", nav_stats: "Статистика", nav_menu: "Меню",
+ done: "Виконано!", advice_title: "🥗 Порада нутриціолога:"
+ },
+ en: {
+ today: "Today", journal: "Journal", left: "Left", exceeded: "Exceeded by",
+ protein: "Protein", fat: "Fat", carbs: "Carbs", g: "g", kcal: "kcal", ml: "ml", kg: "kg",
+ breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snacks: "Snacks",
+ water: "Water", rem_water: "remaining", glass: "Glass", cup: "Cup", bottle: "Bottle",
+ custom_water_ph: "Custom amount (ml)", activity: "Activity", kcal_burned: "kcal burned",
+ act_sub: "Automatically added to daily goal", add_workout: "+ Workout",
+ d14: "14 days", today_l: "today", weight: "Weight", weight_sub: "Add measurements for trend chart",
+ add_weight: "+ Weight", body: "Body", waist: "Waist", hips: "Hips", chest: "Chest",
+ add_short: "+ Add", nut_eval: "Nutrition summary", day_entries: "Daily log",
+ what_we_ate: "What we ate", add_dish: "+ Add dish", vitamins_title: "Vitamins, minerals & more",
+ recipes_db: "🍳 Recipes & DB", my_dishes: "My dishes", recipes: "Recipes", products: "Products",
+ search_ph: "Search foods...", ai_calc: "✨ Not found? Calculate with AI",
+ stats_title: "📊 Statistics", weight_chart: "Weight chart (kg)", my_metrics: "My measurements",
+ weight_kg: "Weight [kg]", chest_cm: "Chest [cm]", waist_cm: "Waist [cm]",
+ hips_cm: "Hips [cm]", fat_pct: "Fat [%]", neck_cm: "Neck [cm]",
+ belly_cm: "Belly [cm]", visceral_fat: "Visceral fat [%]", muscle_pct: "Muscle [%]",
+ water_pct: "Water [%]", thigh_cm: "Thigh [cm]", calf_cm: "Calf [cm]",
+ arm_cm: "Arm [cm]", save_metrics: "💾 Save measurements", settings_title: "☰ Settings",
+ manage_pro: "👑 Manage PREMIUM", language: "🌐 Interface language", language_sub: "Українська, English, Polski",
+ goal_params: "🔥 Goals & settings", goal_sub: "Daily calories, macros & water",
+ my_data: "📏 My data", my_data_sub: "Weight, body measures, fat %, muscle %",
+ recipes_my: "📖 Recipes & My dishes", recipes_sub: "Quick add to diary",
+ nav_diary: "Diary", nav_db: "Recipes", nav_stats: "Stats", nav_menu: "Menu",
+ done: "Done!", advice_title: "🥗 Nutritionist tip:"
+ },
+ pl: {
+ today: "Dzisiaj", journal: "Dziennik", left: "Zostało", exceeded: "Przekroczono o",
+ protein: "Białko", fat: "Tłuszcze", carbs: "Węglowodany", g: "g", kcal: "kcal", ml: "ml", kg: "kg",
+ breakfast: "Śniadanie", lunch: "Obiad", dinner: "Kolacja", snacks: "Przekąski",
+ water: "Woda", rem_water: "zostało", glass: "Szklanka", cup: "Kubek", bottle: "Butelka",
+ custom_water_ph: "Własna ilość (ml)", activity: "Aktywność", kcal_burned: "kcal spalone",
+ act_sub: "Automatycznie dodawane do limitu", add_workout: "+ Trening",
+ d14: "14 dni", today_l: "dzisiaj", weight: "Waga", weight_sub: "Dodaj pomiary, aby zobaczyć wykres",
+ add_weight: "+ Waga", body: "Ciało", waist: "Talia", hips: "Biodra", chest: "Klatka",
+ add_short: "+ Dodaj", nut_eval: "Ocena odżywiania", day_entries: "Wpisy dnia",
+ what_we_ate: "Co zjedliśmy", add_dish: "+ Dodaj danie", vitamins_title: "Witaminy, minerały i inne",
+ recipes_db: "🍳 Przepisy i baza", my_dishes: "Moje dania", recipes: "Przepisy", products: "Produkty",
+ search_ph: "Szukaj produktu...", ai_calc: "✨ Brak w bazie? Policz przez AI",
+ stats_title: "📊 Statystyki", weight_chart: "Wykres wagi (kg)", my_metrics: "Moje pomiary",
+ weight_kg: "Waga [kg]", chest_cm: "Klatka [cm]", waist_cm: "Talia [cm]",
+ hips_cm: "Biodra [cm]", fat_pct: "Tłuszcz [%]", neck_cm: "Szyja [cm]",
+ belly_cm: "Brzuch [cm]", visceral_fat: "Tłuszcz trzewny [%]", muscle_pct: "Mięśnie [%]",
+ water_pct: "Woda [%]", thigh_cm: "Udo [cm]", calf_cm: "Łydka [cm]",
+ arm_cm: "Ramię [cm]", save_metrics: "💾 Zapisz pomiary", settings_title: "☰ Ustawienia",
+ manage_pro: "👑 Zarządzaj PREMIUM", language: "🌐 Język interfejsu", language_sub: "Українська, English, Polski",
+ goal_params: "🔥 Cel i parametry", goal_sub: "Dzienna norma kalorii, makro i wody",
+ my_data: "📏 Moje dane", my_data_sub: "Waga, obwody, tłuszcz %, mięśnie %",
+ recipes_my: "📖 Przepisy i Moje dania", recipes_sub: "Szybkie dodawanie do diety",
+ nav_diary: "Dziennik", nav_db: "Przepisy", nav_stats: "Statystyki", nav_menu: "Menu",
+ done: "Gotowe!", advice_title: "🥗 Porada dietetyka:"
+ }
+ };
+
+ const detectedTgLang = (tg?.initDataUnsafe?.user?.language_code || "").slice(0, 2);
+ let currentLang = localStorage.getItem("calolaba_lang") || (I18N[detectedTgLang] ? detectedTgLang : "uk");
+ function tStr(key) { return (I18N[currentLang] && I18N[currentLang][key]) || I18N.uk[key] || key; }
+ function applyLanguage() {
+ document.documentElement.lang = currentLang;
+ const sel = document.getElementById("langSelect");
+ if (sel) sel.value = currentLang;
+ document.querySelectorAll("[data-i18n]").forEach(el => {
+ const k = el.getAttribute("data-i18n");
+ if (I18N[currentLang][k]) el.textContent = I18N[currentLang][k];
+ });
+ document.querySelectorAll("[data-i18n-ph]").forEach(el => {
+ const k = el.getAttribute("data-i18n-ph");
+ if (I18N[currentLang][k]) el.placeholder = I18N[currentLang][k];
+ });
+ updateDateHeader();
+ if (dayData) renderAll();
+ }
+ function setLanguage(lang) {
+ if (!I18N[lang]) return;
+ currentLang = lang;
+ localStorage.setItem("calolaba_lang", lang);
+ applyLanguage();
+ }
+
  const MEAL_META = [
  { key: "breakfast", title: "Сніданок", icon: "🌅", share: 0.35 },
  { key: "snack1", title: "Перекус", icon: "🍪", share: 0.05 },
@@ -876,9 +1028,10 @@
  }
 
  function updateDateHeader() {
+ const loc = currentLang === "en" ? "en-US" : (currentLang === "pl" ? "pl-PL" : "uk-UA");
  const d = new Date(dp.value + "T00:00:00");
- document.getElementById("dateTitle").textContent = dp.value === todayIso ? "Сьогодні" : d.toLocaleDateString("uk-UA", { weekday: "long" });
- document.getElementById("dateSub").textContent = d.toLocaleDateString("uk-UA", { day: "numeric", month: "long" }) + " ▾";
+ document.getElementById("dateTitle").textContent = dp.value === todayIso ? tStr("today") : d.toLocaleDateString(loc, { weekday: "long" });
+ document.getElementById("dateSub").textContent = d.toLocaleDateString(loc, { day: "numeric", month: "long" }) + " ▾";
  }
 
  function openModal(id) { document.getElementById(id).classList.add("open"); }
@@ -902,6 +1055,40 @@
  el.innerHTML = html;
  }
 
+ function buildNutritionAdvice(totals, user, goal) {
+ const tips = [];
+ const eaten = Number(totals.kcal || 0);
+ const p = Number(totals.protein || 0), pGoal = Number(user.protein_goal || 140);
+ const f = Number(totals.fat || 0), fGoal = Number(user.fat_goal || 70);
+ const c = Number(totals.carbs || 0), cGoal = Number(user.carbs_goal || 220);
+
+ if (eaten > goal) {
+ const over = Math.round(eaten - goal);
+ if (currentLang === "en") tips.push(`Daily calories exceeded by <b>+${over} kcal</b>.`);
+ else if (currentLang === "pl") tips.push(`Dzienna norma kalorii przekroczona o <b>+${over} kcal</b>.`);
+ else tips.push(`Добова норма калорій перевищена на <b>+${over} ккал</b>.`);
+ }
+ if (f > fGoal) {
+ const overF = Math.round(f - fGoal);
+ if (currentLang === "en") tips.push(`Fat is <b>+${overF} g</b> over — avoid fatty sauces, nuts or fried food for the rest of the day.`);
+ else if (currentLang === "pl") tips.push(`Tłuszcze przekroczone o <b>+${overF} g</b> — unikaj tłustych sosów i smażonego do końca dnia.`);
+ else tips.push(`Жири перевищено на <b>+${overF} г</b> — краще утриматися від жирних соусів, горіхів та смаженого до кінця дня.`);
+ }
+ if (c > cGoal) {
+ const overC = Math.round(c - cGoal);
+ if (currentLang === "en") tips.push(`Carbs are <b>+${overC} g</b> over — skip sweets, bread and fruit tonight.`);
+ else if (currentLang === "pl") tips.push(`Węglowodany przekroczone o <b>+${overC} g</b> — ogranicz słodycze i pieczywo wieczorem.`);
+ else tips.push(`Вуглеводи перевищено на <b>+${overC} г</b> — варто обмежити солодке, випічку та калорійні перекуси.`);
+ }
+ if (p < pGoal * 0.7 && eaten >= goal * 0.85) {
+ if (currentLang === "en") tips.push(`Protein is still low (${Math.round(p)}/${Math.round(pGoal)} g) — choose fresh veggies or light protein if hungry.`);
+ else if (currentLang === "pl") tips.push(`Białko jest jeszcze niskie (${Math.round(p)}/${Math.round(pGoal)} g) — wybierz warzywa lub chude białko.`);
+ else tips.push(`Білків поки замало (${Math.round(p)}/${Math.round(pGoal)} г) — якщо зголоднієте, оберіть свіжі овочі або легкий білок.`);
+ }
+ if (!tips.length) return "";
+ return `<b>${tStr("advice_title")}</b> ${tips.join(" ")}`;
+ }
+
  async function loadDay() {
  updateDateHeader();
  const res = await fetch(`/api/day?user_id=${userId}&log_date=${dp.value}`);
@@ -920,22 +1107,38 @@
  const actKcal = Math.round(totals.activity_kcal || 0);
  const baseGoal = Math.round(user.daily_kcal_goal || 2150);
  const goal = baseGoal + actKcal;
- const left = Math.max(0, goal - eaten);
+ const diff = goal - eaten;
  const pct = goal ? Math.min(100, Math.round((eaten / goal) * 100)) : 0;
 
  document.getElementById("eatenBig").textContent = eaten.toLocaleString("uk-UA");
  document.getElementById("goalBig").textContent = goal.toLocaleString("uk-UA");
- document.getElementById("leftKcal").textContent = `${left.toLocaleString("uk-UA")} ккал`;
+
+ const wrap = document.getElementById("kcalLeftWrap");
+ if (diff >= 0) {
+ wrap.innerHTML = `${tStr("left")} <b id="leftKcal">${diff.toLocaleString("uk-UA")} ${tStr("kcal")}</b>`;
+ } else {
+ wrap.innerHTML = `${tStr("exceeded")} <b id="leftKcal" style="color:var(--red);">+${Math.abs(diff).toLocaleString("uk-UA")} ${tStr("kcal")}</b>`;
+ }
+
  const bl = document.getElementById("bonusLine");
  if (actKcal > 0) {
  bl.style.display = "block";
- bl.textContent = `🏃 +${actKcal} ккал від тренувань враховано (база ${baseGoal.toLocaleString("uk-UA")})`;
+ bl.textContent = `🏃 +${actKcal} ${tStr("kcal")} (${baseGoal.toLocaleString("uk-UA")})`;
  } else {
  bl.style.display = "none";
  }
  const pf = document.getElementById("kcalProgress");
  pf.style.width = `${pct}%`;
- pf.style.background = eaten > goal * 1.05 ? "#dc3545" : "#0b875b";
+ pf.style.background = eaten > goal ? "#dc3545" : "#0b875b";
+
+ const advBox = document.getElementById("nutritionAdviceBox");
+ const advHtml = buildNutritionAdvice(totals, user, goal);
+ if (advHtml) {
+ advBox.innerHTML = advHtml;
+ advBox.style.display = "block";
+ } else {
+ advBox.style.display = "none";
+ }
 
  document.getElementById("mPVal").textContent = Math.round(totals.protein || 0);
  document.getElementById("mPGoal").textContent = Math.round(user.protein_goal || 140);
@@ -950,10 +1153,10 @@
  const sumMeal = (k) => Math.round((meals[k] || []).reduce((s, x) => s + Number(x.kcal || 0), 0));
  const bK = sumMeal("breakfast"), lK = sumMeal("lunch"), dK = sumMeal("dinner");
  const sK = sumMeal("snack1") + sumMeal("snack2") + sumMeal("snack3");
- document.getElementById("ck-breakfast").textContent = `${bK} ккал`;
- document.getElementById("ck-lunch").textContent = `${lK} ккал`;
- document.getElementById("ck-dinner").textContent = `${dK} ккал`;
- document.getElementById("ck-snack").textContent = `${sK} ккал`;
+ document.getElementById("ck-breakfast").textContent = `${bK} ${tStr("kcal")}`;
+ document.getElementById("ck-lunch").textContent = `${lK} ${tStr("kcal")}`;
+ document.getElementById("ck-dinner").textContent = `${dK} ${tStr("kcal")}`;
+ document.getElementById("ck-snack").textContent = `${sK} ${tStr("kcal")}`;
  document.getElementById("ring-breakfast").classList.toggle("has-items", bK > 0);
  document.getElementById("ring-lunch").classList.toggle("has-items", lK > 0);
  document.getElementById("ring-dinner").classList.toggle("has-items", dK > 0);
@@ -965,7 +1168,7 @@
  const wRem = Math.max(0, wGoal - wCur);
  const wPct = Math.min(100, Math.round((wCur / Math.max(1, wGoal)) * 100));
  document.getElementById("waterFill").style.height = `${wPct}%`;
- document.getElementById("waterRem").textContent = wRem > 0 ? `${wRem.toLocaleString("uk-UA")} мл` : "Виконано!";
+ document.getElementById("waterRem").textContent = wRem > 0 ? `${wRem.toLocaleString("uk-UA")} ${tStr("ml")}` : tStr("done");
  document.getElementById("waterGoalLbl").textContent = `${(wGoal / 1000).toFixed(1).replace('.', ',')} л`;
 
  // Activity & Weight
@@ -974,15 +1177,15 @@
  if (user.weight) {
  document.getElementById("weightBig").textContent = user.weight;
  const d = Number(user.weight_delta || 0);
- document.getElementById("weightTrendSub").textContent = d === 0 ? "Ще одне зважування покаже тренд" : `Зміна: ${d > 0 ? '+' : ''}${d} кг`;
+ document.getElementById("weightTrendSub").textContent = d === 0 ? tStr("weight_sub") : `Зміна: ${d > 0 ? '+' : ''}${d} ${tStr("kg")}`;
  renderDots("weightDots", 1);
  } else renderDots("weightDots", 0);
 
  // Nutrition list
  const nuts = [
- { icon: "🌾", title: "Вуглеводи", val: totals.carbs, goal: user.carbs_goal, locked: false },
- { icon: "🍗", title: "Білки", val: totals.protein, goal: user.protein_goal, locked: false },
- { icon: "🥑", title: "Жири", val: totals.fat, goal: user.fat_goal, locked: false },
+ { icon: "🌾", title: tStr("carbs"), val: totals.carbs, goal: user.carbs_goal, locked: false },
+ { icon: "🍗", title: tStr("protein"), val: totals.protein, goal: user.protein_goal, locked: false },
+ { icon: "🥑", title: tStr("fat"), val: totals.fat, goal: user.fat_goal, locked: false },
  { icon: "🌿", title: "Клітковина", val: totals.fiber, goal: user.fiber_goal, locked: false },
  { icon: "🍬", title: "Цукор", val: totals.sugar, goal: user.sugar_goal, locked: !user.is_pro },
  { icon: "🧂", title: "Сіль", val: totals.salt, goal: user.salt_goal, locked: !user.is_pro }
@@ -990,7 +1193,7 @@
  document.getElementById("nutritionList").innerHTML = nuts.map(n => `
  <div class="nut-row" ${n.locked ? 'onclick="openProModal()" style="cursor:pointer;"' : ''}>
  <div class="nut-row-left"><span>${n.icon}</span><span>${n.title}</span></div>
- <div class="nut-row-right">${n.locked ? '🔒 <span>PRO</span>' : `${n.val} г <span>/ ${n.goal} г</span>`}</div>
+ <div class="nut-row-right">${n.locked ? '🔒 <span>PRO</span>' : `${n.val} ${tStr("g")} <span>/ ${n.goal} ${tStr("g")}</span>`}</div>
  </div>`).join("");
 
  // Food entries list
@@ -1005,14 +1208,14 @@
  <div class="food-thumb">${getFoodEmoji(it.name)}</div>
  <div class="food-info" onclick="openEditById(${it.id})">
  <div class="food-name">${it.name}</div>
- <div class="food-meta">${it.portion_label} <span>${Math.round(it.kcal)} ккал</span></div>
+ <div class="food-meta">${it.portion_label} <span>${Math.round(it.kcal)} ${tStr("kcal")}</span></div>
  </div>
  <button class="info-btn" onclick="showFoodInfo(${it.id})">i</button>
  </div>`;
  }).join("");
  return `<div class="meal-card">
  <div class="meal-head" onclick="openMealDetail('${m.key}')">
- <div class="meal-left"><span style="font-size:18px;">${m.icon}</span><div><div class="meal-title">${m.title}</div><div class="meal-kcal">${sumKcal} ккал</div></div></div>
+ <div class="meal-left"><span style="font-size:18px;">${m.icon}</span><div><div class="meal-title">${m.title}</div><div class="meal-kcal">${sumKcal} ${tStr("kcal")}</div></div></div>
  <button class="circle-plus" onclick="event.stopPropagation();openSearchModal('${m.key}')">+</button>
  </div>${rowsHtml}</div>`;
  }).join("") || `<div class="card" style="text-align:center;color:var(--muted);font-size:13px;">Поки немає записів. Натисніть на будь-який прийом їжі вище або 🔍 знизу.</div>`;
@@ -1040,23 +1243,22 @@
  const salt = items.reduce((s, x) => s + Number(x.salt || 0), 0);
  const g = items.reduce((s, x) => s + Number(x.grams || 100), 0);
 
- document.getElementById("mdTitle").textContent = `${meta.icon} ${mealKey === 'snack1' ? 'Перекуси' : meta.title}`;
- document.getElementById("mdSub").textContent = `${eaten} / ${goal} ккал`;
+ document.getElementById("mdTitle").textContent = `${meta.icon} ${mealKey === 'snack1' ? tStr('snacks') : meta.title}`;
+ document.getElementById("mdSub").textContent = `${eaten} / ${goal} ${tStr("kcal")}`;
  document.getElementById("mdEaten").textContent = eaten;
  document.getElementById("mdGoal").textContent = goal;
  document.getElementById("mdProgress").style.width = `${goal ? Math.min(100, Math.round((eaten / goal) * 100)) : 0}%`;
- document.getElementById("mdP").textContent = `${p.toFixed(1)} г`;
- document.getElementById("mdF").textContent = `${f.toFixed(1)} г`;
- document.getElementById("mdC").textContent = `${c.toFixed(1)} г`;
+ document.getElementById("mdP").textContent = `${p.toFixed(1)} ${tStr("g")}`;
+ document.getElementById("mdF").textContent = `${f.toFixed(1)} ${tStr("g")}`;
+ document.getElementById("mdC").textContent = `${c.toFixed(1)} ${tStr("g")}`;
 
- // Custom photo from localStorage
- const photoKey = `calolaba_photo_${userId}_${dp.value}_${mealKey}`;
- const savedPhoto = localStorage.getItem(photoKey);
+ // Server-synced meal photo
+ const savedPhoto = (dayData.meal_photos || {})[mealKey];
  const pb = document.getElementById("mealPhotoBox");
  if (savedPhoto) {
  pb.innerHTML = `<img src="${savedPhoto}" alt="meal photo" />`;
  } else {
- pb.innerHTML = `<div class="ph-ico">📷</div><div class="ph-title">Додати фото прийому «${mealKey === 'snack1' ? 'Перекуси' : meta.title}»</div><div class="ph-sub">Натисніть, щоб обрати фото з галереї або камери</div>`;
+ pb.innerHTML = `<div class="ph-ico">📷</div><div class="ph-title">Додати фото прийому «${mealKey === 'snack1' ? tStr('snacks') : meta.title}»</div><div class="ph-sub">Натисніть, щоб обрати фото з галереї або камери</div>`;
  }
 
  document.getElementById("mdItemsList").innerHTML = items.map(it => `
@@ -1064,7 +1266,7 @@
  <div class="food-thumb">${getFoodEmoji(it.name)}</div>
  <div style="flex:1;min-width:0;">
  <div class="food-name">${it.name}</div>
- <div class="food-meta">${it.portion_label} <span>· ${Math.round(it.kcal)} ккал</span></div>
+ <div class="food-meta">${it.portion_label} <span>· ${Math.round(it.kcal)} ${tStr("kcal")}</span></div>
  <div class="item-actions">
  <button class="mini-btn" onclick="openEditById(${it.id})">✏️ Редагувати</button>
  <button class="mini-btn" onclick="openMoveModal([${it.id}])">➜ Перенести</button>
@@ -1085,9 +1287,36 @@
  const file = e.target.files?.[0]; if (!file) return;
  const reader = new FileReader();
  reader.onload = (ev) => {
- const photoKey = `calolaba_photo_${userId}_${dp.value}_${activeDetailMeal}`;
- try { localStorage.setItem(photoKey, ev.target.result); } catch (_) {}
+ const img = new Image();
+ img.onload = async () => {
+ const canvas = document.createElement("canvas");
+ const maxW = 800;
+ const scale = Math.min(1, maxW / img.width);
+ canvas.width = Math.round(img.width * scale);
+ canvas.height = Math.round(img.height * scale);
+ canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+ const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.72);
+
+ if (!dayData.meal_photos) dayData.meal_photos = {};
+ dayData.meal_photos[activeDetailMeal] = compressedDataUrl;
  renderMealDetail(activeDetailMeal);
+
+ try {
+ await fetch("/api/meal-photo", {
+ method: "POST",
+ headers: { "Content-Type": "application/json" },
+ body: JSON.stringify({
+ user_id: userId,
+ log_date: dp.value,
+ meal_type: activeDetailMeal,
+ photo_data: compressedDataUrl
+ })
+ });
+ } catch (_) {
+ alert("Не вдалося зберегти фото на сервер.");
+ }
+ };
+ img.src = ev.target.result;
  };
  reader.readAsDataURL(file);
  }
@@ -1347,6 +1576,13 @@
  await fetch("/api/water", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: userId, log_date: dp.value, delta_ml: delta }) });
  loadDay();
  }
+ async function applyCustomWater(sign) {
+ const input = document.getElementById("customWaterInput");
+ const val = Math.abs(parseInt(input.value, 10) || 0);
+ if (!val) return;
+ input.value = "";
+ await addWater(sign * val);
+ }
  function openProModal() { openModal("proModal"); }
  async function buyPro(plan) {
  const res = await fetch("/api/payments/create-invoice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: userId, plan }) });
@@ -1376,6 +1612,7 @@
  openModal("infoModal");
  }
 
+ applyLanguage();
  loadDay();
  </script>
 </body>
