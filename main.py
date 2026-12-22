@@ -22,6 +22,9 @@ from database import (
     upsert_catalog_food,
     get_day_summary,
     add_food_entry,
+    update_food_entry,
+    save_meal_photo,
+    get_meal_photos,
     bulk_delete_entries,
     bulk_move_entries,
     bulk_copy_entries,
@@ -127,6 +130,15 @@ class FoodEntryReq(BaseModel):
     sugar: float = 0
     salt: float = 0
     source: str = "manual"
+    photo_data: Optional[str] = None
+    micros_json: Optional[str] = None
+
+
+class MealPhotoReq(BaseModel):
+    user_id: int = 1001
+    log_date: str
+    meal_type: str
+    photo_data: str
 
 
 class BulkActionReq(BaseModel):
@@ -427,6 +439,19 @@ async def api_get_day(user_id: int = 1001, log_date: Optional[str] = None):
     return data
 
 
+@app.post("/api/meal-photo")
+async def api_save_meal_photo(req: MealPhotoReq):
+    await save_meal_photo(req.user_id, req.log_date, req.meal_type, req.photo_data)
+    return {"ok": True}
+
+
+@app.get("/api/meal-photos")
+async def api_get_meal_photos(user_id: int = 1001, log_date: Optional[str] = None):
+    d = log_date or date.today().isoformat()
+    photos = await get_meal_photos(user_id, d)
+    return {"photos": photos}
+
+
 @app.post("/api/food")
 async def api_add_food(req: FoodEntryReq):
     d = req.log_date or date.today().isoformat()
@@ -434,6 +459,13 @@ async def api_add_food(req: FoodEntryReq):
     data["log_date"] = d
     entry_id = await add_food_entry(req.user_id, data)
     return {"status": "ok", "id": entry_id}
+
+
+@app.put("/api/food/{entry_id}")
+async def api_update_food(entry_id: int, req: FoodEntryReq):
+    data = req.model_dump()
+    ok = await update_food_entry(req.user_id, entry_id, data)
+    return {"status": "ok" if ok else "not_found", "id": entry_id}
 
 
 @app.post("/api/food/bulk/delete")
@@ -542,7 +574,6 @@ async def api_voice_food(
         tag="voice-food",
     )
 
-    # Fallback: Groq Whisper -> analyze_food_text_ai
     if not data:
         transcript = await _transcribe_groq_whisper(audio_bytes, filename, mime_type)
         if transcript:
