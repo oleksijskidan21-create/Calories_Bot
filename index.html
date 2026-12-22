@@ -65,7 +65,7 @@
  .streak-badge b { color: var(--amber); }
 
  .quick-bar {
- display: grid; grid-template-columns: repeat(4, 1fr); background: #fff;
+ display: grid; grid-template-columns: repeat(5, 1fr); background: #fff;
  border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin-bottom: 12px;
  }
  .quick-btn {
@@ -73,6 +73,16 @@
  padding: 13px 6px; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center;
  }
  .quick-btn:last-child { border-right: none; }
+ .quick-btn.recording {
+ background: var(--red-soft);
+ color: var(--red);
+ animation: pulse-rec 1s infinite;
+ }
+ @keyframes pulse-rec {
+ 0% { opacity: 1; }
+ 50% { opacity: 0.65; }
+ 100% { opacity: 1; }
+ }
 
  .card {
  background: var(--card); border-radius: 16px; margin: 0 10px 12px; padding: 14px;
@@ -276,6 +286,7 @@
  <button class="quick-btn" onclick="openSearchModal('breakfast')" title="Додати продукт">➕</button>
  <button class="quick-btn" onclick="openScannerModal()" title="Сканувати штрихкод">║▌║</button>
  <button class="quick-btn" onclick="triggerAiPhoto()" title="Фото-сканер AI">📷</button>
+ <button class="quick-btn" id="voiceBtn" onclick="toggleVoiceRecording()" title="Голосовий ввід AI">🎤</button>
  <button class="quick-btn" onclick="openActivityModal()" title="Додати активність">🏃</button>
  </div>
 
@@ -432,6 +443,17 @@
  </div>
  </div>
 
+ <!-- AI Voice Recording / Status Modal -->
+ <div class="modal-bg" id="aiVoiceModal">
+ <div class="modal" style="text-align:center;">
+ <h3 id="aiVoiceTitle">🎤 Запис голосового...</h3>
+ <p id="aiVoiceStatus" style="font-size:14px;color:var(--muted);">Назвіть страви та вагу (наприклад: «гречка 150 г, куряче філе 120 г»).</p>
+ <div style="display:flex;gap:8px;margin-top:12px;">
+ <button class="btn-primary" id="aiVoiceStopBtn" style="background:var(--red);" onclick="stopVoiceRecording()">⏹ Зупинити і розпізнати</button>
+ </div>
+ </div>
+ </div>
+
  <!-- Search / Add Food Modal -->
  <div class="modal-bg" id="searchModal" onclick="if(event.target===this)closeModal('searchModal')">
  <div class="modal">
@@ -543,6 +565,12 @@
  let searchTimer = null;
  let dbSearchTimer = null;
 
+ // Voice recording state
+ let mediaRecorder = null;
+ let voiceChunks = [];
+ let voiceStream = null;
+ let isRecordingVoice = false;
+
  // Scanner state
  let html5Scanner = null;
  let scannerCameras = [];
@@ -608,6 +636,94 @@
  } catch (e) {
  closeModal("aiPhotoModal");
  alert("Помилка з'єднання при завантаженні фото.");
+ }
+ }
+
+ async function toggleVoiceRecording() {
+ if (isRecordingVoice) {
+ stopVoiceRecording();
+ return;
+ }
+ if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+ alert("Ваш браузер не підтримує запис з мікрофона. Надішліть голосове у чат бота.");
+ return;
+ }
+ try {
+ voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+ voiceChunks = [];
+ const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+ ? "audio/webm;codecs=opus"
+ : (MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "");
+ mediaRecorder = mimeType ? new MediaRecorder(voiceStream, { mimeType }) : new MediaRecorder(voiceStream);
+
+ mediaRecorder.ondataavailable = (e) => {
+ if (e.data && e.data.size > 0) voiceChunks.push(e.data);
+ };
+ mediaRecorder.onstop = async () => {
+ if (voiceStream) {
+ voiceStream.getTracks().forEach(t => t.stop());
+ voiceStream = null;
+ }
+ const btn = document.getElementById("voiceBtn");
+ btn.classList.remove("recording");
+ btn.textContent = "🎤";
+ isRecordingVoice = false;
+
+ if (!voiceChunks.length) {
+ closeModal("aiVoiceModal");
+ return;
+ }
+ const blobType = mediaRecorder.mimeType || "audio/webm";
+ const ext = blobType.includes("mp4") ? "mp4" : "webm";
+ const audioBlob = new Blob(voiceChunks, { type: blobType });
+ await uploadVoiceFood(audioBlob, `voice.${ext}`);
+ };
+
+ mediaRecorder.start();
+ isRecordingVoice = true;
+ const btn = document.getElementById("voiceBtn");
+ btn.classList.add("recording");
+ btn.textContent = "⏹";
+ document.getElementById("aiVoiceTitle").textContent = "🎤 Слухаю...";
+ document.getElementById("aiVoiceStatus").textContent = "Назвіть страви та вагу (наприклад: «бутерброд з яйцем 80 г, чай з лимоном 300 мл»).";
+ document.getElementById("aiVoiceStopBtn").style.display = "block";
+ openModal("aiVoiceModal");
+ } catch (e) {
+ console.warn("Voice error:", e);
+ alert("Не вдалося отримати доступ до мікрофона. Перевірте дозвіл у Telegram / браузері.");
+ }
+ }
+
+ function stopVoiceRecording() {
+ if (mediaRecorder && isRecordingVoice && mediaRecorder.state !== "inactive") {
+ document.getElementById("aiVoiceTitle").textContent = "⏳ Розпізнаю голос...";
+ document.getElementById("aiVoiceStatus").textContent = "Штучний інтелект визначає продукти та КБЖУ.";
+ document.getElementById("aiVoiceStopBtn").style.display = "none";
+ mediaRecorder.stop();
+ } else {
+ closeModal("aiVoiceModal");
+ }
+ }
+
+ async function uploadVoiceFood(blob, filename) {
+ const form = new FormData();
+ form.append("user_id", userId);
+ form.append("meal_type", "snack1");
+ form.append("log_date", dp.value);
+ form.append("file", blob, filename);
+
+ try {
+ const res = await fetch("/api/voice-food", { method: "POST", body: form });
+ const data = await res.json();
+ closeModal("aiVoiceModal");
+ if (data.ok) {
+ await loadDay();
+ } else {
+ alert("Не вдалося розпізнати голос. Спробуйте ще раз або надішліть голосове у чат бота.");
+ }
+ } catch (e) {
+ closeModal("aiVoiceModal");
+ alert("Помилка з'єднання при відправці аудіо.");
  }
  }
 
