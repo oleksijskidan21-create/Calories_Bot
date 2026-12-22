@@ -80,6 +80,11 @@ I18N = {
         "invalid_number": "⚠️ Введи коректне число.",
         "summary_title": "📊 Підсумок за сьогодні ({date}):",
         "kcal": "Ккал",
+        "kcal_u": "ккал",
+        "g_u": "г",
+        "p_s": "Б",
+        "f_s": "Ж",
+        "c_s": "В",
         "protein": "Білки",
         "fat": "Жири",
         "carbs": "Вугл",
@@ -168,6 +173,11 @@ I18N = {
         "invalid_number": "⚠️ Please enter a valid number.",
         "summary_title": "📊 Today's summary ({date}):",
         "kcal": "Kcal",
+        "kcal_u": "kcal",
+        "g_u": "g",
+        "p_s": "P",
+        "f_s": "F",
+        "c_s": "C",
         "protein": "Protein",
         "fat": "Fat",
         "carbs": "Carbs",
@@ -256,6 +266,11 @@ I18N = {
         "invalid_number": "⚠️ Wpisz poprawną liczbę.",
         "summary_title": "📊 Podsumowanie na dziś ({date}):",
         "kcal": "Kcal",
+        "kcal_u": "kcal",
+        "g_u": "g",
+        "p_s": "B",
+        "f_s": "T",
+        "c_s": "W",
         "protein": "Białko",
         "fat": "Tłuszcze",
         "carbs": "Węgl.",
@@ -584,12 +599,17 @@ async def format_multi_meal_response(user_id: int, entries: list[dict], transcri
     lines.append(f"{tr(user_id, 'meal_saved')}\n")
     mk = mp = mf = mc = 0.0
     for e in entries:
-        lines.append(f"• {e['name']} ({e['portion_label']}) — {round(e['kcal'])} kcal | P:{e['protein']:.1f}g F:{e['fat']:.1f}g C:{e['carbs']:.1f}g")
+        lines.append(
+            f"• {e['name']} ({e['portion_label']}) — {round(e['kcal'])} {tr(user_id,'kcal_u')} | "
+            f"{tr(user_id,'p_s')}: {e['protein']:.1f} {tr(user_id,'g_u')} • "
+            f"{tr(user_id,'f_s')}: {e['fat']:.1f} {tr(user_id,'g_u')} • "
+            f"{tr(user_id,'c_s')}: {e['carbs']:.1f} {tr(user_id,'g_u')}"
+        )
         mk += e["kcal"]; mp += e["protein"]; mf += e["fat"]; mc += e["carbs"]
 
     lines.append(
         f"\n{tr(user_id, 'meal_total')}\n"
-        f"🔥 {round(mk)} kcal | {tr(user_id,'protein')}: {mp:.1f}g • {tr(user_id,'fat')}: {mf:.1f}g • {tr(user_id,'carbs')}: {mc:.1f}g\n\n"
+        f"🔥 {round(mk)} {tr(user_id,'kcal_u')} | {tr(user_id,'protein')}: {mp:.1f} {tr(user_id,'g_u')} • {tr(user_id,'fat')}: {mf:.1f} {tr(user_id,'g_u')} • {tr(user_id,'carbs')}: {mc:.1f} {tr(user_id,'g_u')}\n\n"
         f"{tr(user_id, 'day_overview')}\n"
         f"🔥 {tr(user_id,'kcal')}: [{make_color_bar(totals['kcal'], k_goal)}] {round(totals['kcal'])}/{round(k_goal)} ({k_pct}%)\n"
         f"🥩 {tr(user_id,'protein')}: [{make_color_bar(totals['protein'], p_goal)}] {round(totals['protein'])}/{round(p_goal)} ({p_pct}%)\n"
@@ -910,7 +930,7 @@ async def handle_voice(message: Message):
             "log_date": date.today().isoformat(),
             "meal_type": "snack1",
             "name": str(item.get("title") or "Food"),
-            "portion_label": f"{int(round(float(item.get('grams', 100))))} g",
+            "portion_label": f"{int(round(float(item.get('grams', 100))))} {tr(uid, 'g_u')}",
             "grams": float(item.get("grams", 100)),
             "kcal": float(item.get("calories", 0)),
             "protein": float(item.get("protein", 0)),
@@ -942,7 +962,7 @@ async def handle_photo(message: Message):
             "log_date": date.today().isoformat(),
             "meal_type": "lunch",
             "name": str(item.get("title") or "Meal"),
-            "portion_label": f"{int(round(float(item.get('grams', 100))))} g",
+            "portion_label": f"{int(round(float(item.get('grams', 100))))} {tr(uid, 'g_u')}",
             "grams": float(item.get("grams", 100)),
             "kcal": float(item.get("calories", 0)),
             "protein": float(item.get("protein", 0)),
@@ -972,7 +992,7 @@ async def handle_text(message: Message):
             "log_date": date.today().isoformat(),
             "meal_type": "snack1",
             "name": str(item.get("title") or "Food"),
-            "portion_label": f"{int(round(float(item.get('grams', 100))))} g",
+            "portion_label": f"{int(round(float(item.get('grams', 100))))} {tr(uid, 'g_u')}",
             "grams": float(item.get("grams", 100)),
             "kcal": float(item.get("calories", 0)),
             "protein": float(item.get("protein", 0)),
