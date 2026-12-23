@@ -448,6 +448,52 @@
  .set-title { font-size: 15px; font-weight: 700; }
  .set-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
  .lang-select { padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border); font-weight: 700; font-size: 13px; background: #fff; }
+ 
+ /* Mascot Sticker Animations */
+ .sticker-img {
+ width: 88px; height: 88px; object-fit: contain; display: block; margin: 0 auto 8px;
+ filter: drop-shadow(0 6px 14px rgba(255, 130, 0, 0.28));
+ }
+ .sticker-sm { width: 48px; height: 48px; object-fit: contain; flex-shrink: 0; }
+ .stk-wave { animation: stkWave 2.2s ease-in-out infinite; transform-origin: 50% 90%; }
+ @keyframes stkWave {
+ 0%, 100% { transform: rotate(-4deg) translateY(0); }
+ 50% { transform: rotate(5deg) translateY(-4px); }
+ }
+ .stk-pulse { animation: stkPulse 1.6s ease-in-out infinite; }
+ @keyframes stkPulse {
+ 0%, 100% { transform: scale(1); }
+ 50% { transform: scale(1.08); }
+ }
+ .stk-float { animation: stkFloat 2.8s ease-in-out infinite; }
+ @keyframes stkFloat {
+ 0%, 100% { transform: translateY(0); }
+ 50% { transform: translateY(-6px); }
+ }
+ .stk-bounce { animation: stkBounce 0.9s cubic-bezier(0.34,1.56,0.64,1) infinite alternate; }
+ @keyframes stkBounce {
+ from { transform: translateY(0) scale(1); }
+ to { transform: translateY(-8px) scale(1.05); }
+ }
+ .stk-shake { animation: stkShake 0.6s ease-in-out 2; }
+ @keyframes stkShake {
+ 0%, 100% { transform: translateX(0); }
+ 25% { transform: translateX(-5px) rotate(-3deg); }
+ 75% { transform: translateX(5px) rotate(3deg); }
+ }
+ .stk-scan { animation: stkScan 1.8s ease-in-out infinite; }
+ @keyframes stkScan {
+ 0%, 100% { transform: scale(1) rotate(-3deg); }
+ 50% { transform: scale(1.08) rotate(3deg); }
+ }
+ .sticker-banner {
+ display: flex; align-items: center; gap: 12px;
+ background: #fff9ec; border: 1px solid #ffe4a3; border-radius: 16px;
+ padding: 10px 12px; margin: 0 12px 12px;
+ }
+ .sticker-banner-txt { font-size: 13px; font-weight: 700; color: #3a2b00; line-height: 1.35; }
+ .sticker-banner-sub { font-size: 11px; color: #8a6d1c; font-weight: 500; margin-top: 2px; }
+
  </style>
 </head>
 <body>
@@ -681,6 +727,13 @@
  <!-- PAGE 2: РЕЦЕПТИ / БАЗА -->
  <div id="page-db" class="page">
  <div class="topbar"><h2 style="margin:0;font-size:20px;" data-i18n="recipes_db">🍳 Рецепти та база</h2></div>
+ <div class="sticker-banner">
+ <img class="sticker-sm stk-wave" src="/stickers/chef.png" alt="chef" onerror="this.style.display='none'" />
+ <div>
+ <div class="sticker-banner-txt">Шеф-помічник CaloLaba</div>
+ <div class="sticker-banner-sub">Обирай страву або порахуй новий рецепт через AI</div>
+ </div>
+ </div>
  <div class="db-tabs">
  <div class="db-tab active" onclick="setDbTab(this, 'dish')" data-i18n="my_dishes">Мої страви</div>
  <div class="db-tab" onclick="setDbTab(this, 'recipe')" data-i18n="recipes">Рецепти</div>
@@ -698,6 +751,13 @@
  <div class="topbar">
  <h2 style="margin:0;font-size:20px;" data-i18n="stats_title">📊 Статистика</h2>
  <button class="pill-chip pro" onclick="openProModal()">👑 PRO</button>
+ </div>
+ <div class="sticker-banner">
+ <img class="sticker-sm stk-float" src="/stickers/stats.png" alt="stats" onerror="this.style.display='none'" />
+ <div>
+ <div class="sticker-banner-txt">Твій прогрес під контролем!</div>
+ <div class="sticker-banner-sub">Регулярні заміри допомагають бачити реальний тренд</div>
+ </div>
  </div>
  <div class="card">
  <div class="card-head"><span class="card-title" data-i18n="weight_chart">Графік ваги (кг)</span></div>
@@ -889,6 +949,7 @@
  <!-- AI Photo Modal -->
  <div class="modal-bg" id="aiPhotoModal">
  <div class="modal" style="text-align:center;">
+ <img class="sticker-img stk-scan" src="/stickers/scan.png" alt="scan" onerror="this.style.display='none'" />
  <h3 id="aiPhotoTitle">📷 Аналізую фото...</h3>
  <p id="aiPhotoStatus" style="font-size:14px;color:var(--muted);">Штучний інтелект визначає вагу та КБЖУ.</p>
  </div>
@@ -897,6 +958,7 @@
  <!-- AI Voice Modal -->
  <div class="modal-bg" id="aiVoiceModal">
  <div class="modal" style="text-align:center;">
+ <img class="sticker-img stk-pulse" src="/stickers/think.png" alt="listen" onerror="this.style.display='none'" />
  <h3 id="aiVoiceTitle">🎤 Слухаю...</h3>
  <p id="aiVoiceStatus" style="font-size:14px;color:var(--muted);">Назвіть страви та вагу (наприклад: «два яйця і кава»).</p>
  <button class="btn-primary" id="aiVoiceStopBtn" style="background:var(--red);margin-top:12px;" onclick="stopVoiceRecording()">⏹ Зупинити і розпізнати</button>
@@ -906,7 +968,8 @@
  <!-- Activity Modal -->
  <div class="modal-bg" id="activityModal" onclick="if(event.target===this)closeModal('activityModal')">
  <div class="modal">
- <h3>🏃 Додати тренування / активність</h3>
+ <img class="sticker-img stk-bounce" src="/stickers/sport.png" alt="sport" onerror="this.style.display='none'" />
+ <h3 style="text-align:center;">🏃 Додати тренування / активність</h3>
  <div class="field"><label>Назва</label><input id="actTitle" placeholder="Ходьба, біг, зал..." value="Тренування" /></div>
  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
  <div class="field"><label>Хвилини</label><input id="actMin" type="number" value="45" /></div>
@@ -919,7 +982,8 @@
  <!-- PRO Modal -->
  <div class="modal-bg" id="proModal" onclick="if(event.target===this)closeModal('proModal')">
  <div class="modal">
- <h3>👑 CaloLaba ПРЕМІУМ</h3>
+ <img class="sticker-img stk-float" src="/stickers/love.png" alt="pro" onerror="this.style.display='none'" />
+ <h3 style="text-align:center;">👑 CaloLaba ПРЕМІУМ</h3>
  <p style="font-size:13px;color:var(--muted);margin-top:0;">
  • Відстеження <b>Цукру</b>, <b>Солі</b>, вітамінів та мінералів<br/>
  • Фото-сканер страв (AI) без лімітів<br/>
@@ -1420,7 +1484,7 @@
 
  const advBox = document.getElementById("nutritionAdviceBox");
  const advHtml = buildNutritionAdvice(totals, user, goal);
- if (advHtml) { advBox.innerHTML = advHtml; advBox.style.display = "block"; }
+ if (advHtml) { advBox.innerHTML = `<div style="display:flex;align-items:center;gap:10px;"><img class="sticker-sm stk-shake" src="/stickers/wow.png" alt="!" onerror="this.style.display='none'" /><div>${advHtml}</div></div>`; advBox.style.display = "block"; }
  else { advBox.style.display = "none"; }
 
  document.getElementById("mPVal").textContent = Math.round(totals.protein || 0);
@@ -1509,7 +1573,7 @@
  <div class="meal-left"><span style="font-size:18px;">${m.icon}</span><div><div class="meal-title">${tStr(m.key)}</div><div class="meal-kcal">${sumKcal} ${tStr("kcal")}</div></div></div>
  <button class="circle-plus" onclick="event.stopPropagation();openSearchModal('${m.key}')">+</button>
  </div>${rowsHtml}</div>`;
- }).join("") || `<div class="card" style="text-align:center;color:var(--muted);font-size:13px;">—</div>`;
+ }).join("") || `<div class="card" style="text-align:center;color:var(--muted);font-size:13px;"><img class="sticker-img stk-wave" src="/stickers/hello.png" alt="hello" onerror="this.style.display='none'" />Поки що порожньо — додай перший прийом їжі!</div>`;
  }
 
  // Meal Detail Page
