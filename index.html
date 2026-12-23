@@ -386,11 +386,11 @@
  display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative;
  }
  .cal-day.empty { background: transparent; cursor: default; }
- .cal-day.selected { border: 2px solid #141715; }
- .cal-day.status-green { background: #e6f4ee; color: #0b875b; }
- .cal-day.status-yellow { background: #fff7e0; color: #b77900; }
- .cal-day.status-red { background: #fdecec; color: #dc3545; }
- .cal-dot { width: 5px; height: 5px; border-radius: 50%; margin-top: 2px; }
+ .cal-day.selected { border: 2.5px solid #141715; transform: scale(1.06); }
+ .cal-day.status-green { background: #10b981; color: #ffffff; box-shadow: 0 2px 6px rgba(16,185,129,.35); }
+ .cal-day.status-yellow { background: #f59e0b; color: #ffffff; box-shadow: 0 2px 6px rgba(245,158,11,.35); }
+ .cal-day.status-red { background: #ef4444; color: #ffffff; box-shadow: 0 2px 6px rgba(239,68,68,.35); }
+ .cal-dot { width: 5px; height: 5px; border-radius: 50%; margin-top: 2px; background: rgba(255,255,255,0.85) !important; }
  .cal-legend { display: flex; justify-content: center; gap: 12px; margin-top: 12px; font-size: 11px; color: var(--muted); }
  .cal-legend span { display: inline-flex; align-items: center; gap: 4px; }
 
@@ -1687,6 +1687,34 @@
  const box = document.getElementById("catalogResults"), aiBtn = document.getElementById("aiLookupBtn");
  const res = await fetch(`/api/foods/search?q=${encodeURIComponent(q)}&category=${encodeURIComponent(activeSearchTab)}`);
  const data = await res.json(); lastCatalogItems = data.items || [];
+
+ // If numeric barcode (8-14 digits) returned nothing or placeholder, check OpenFoodFacts directly
+ const isBarcode = /^\d{8,14}$/.test(q);
+ const isPlaceholder = lastCatalogItems.length === 1 && /штрих-код/i.test(lastCatalogItems[0].name || "");
+ if (isBarcode && (lastCatalogItems.length === 0 || isPlaceholder)) {
+ try {
+ const offRes = await fetch(`https://world.openfoodfacts.org/api/v2/product/${q}.json`);
+ if (offRes.ok) {
+ const offData = await offRes.json();
+ if (offData.status === 1 && offData.product) {
+ const pr = offData.product;
+ const n = pr.nutriments || {};
+ const offName = pr.product_name_uk || pr.product_name || pr.brands || `Продукт ${q}`;
+ lastCatalogItems = [{
+ name: offName,
+ kcal: Math.round(Number(n["energy-kcal_100g"] || n["energy-kcal"] || 0)),
+ protein: Number(n.proteins_100g || n.proteins || 0),
+ carbs: Number(n.carbohydrates_100g || n.carbohydrates || 0),
+ fat: Number(n.fat_100g || n.fat || 0),
+ fiber: Number(n.fiber_100g || 0),
+ sugar: Number(n.sugars_100g || 0),
+ salt: Number(n.salt_100g || 0)
+ }];
+ }
+ }
+ } catch (_) {}
+ }
+
  aiBtn.style.display = q.length >= 2 ? "block" : "none";
  box.innerHTML = lastCatalogItems.map((c, idx) => `
  <div class="search-item" onclick="selectCatalogItem(${idx})">
@@ -1888,12 +1916,77 @@
  alert("Дякуємо! Ми перевіримо цей продукт.");
  }
 
+ function buildFoodHealthInsights(it) {
+ const s = (it.name || "").toLowerCase();
+ const p = Number(it.protein || 0), f = Number(it.fat || 0), c = Number(it.carbs || 0);
+ const fib = Number(it.fiber || 0), sug = Number(it.sugar || 0), kcal = Number(it.kcal || 0);
+ let impact = "", tip = "", tags = [];
+
+ if (/чай|кав|напій|сік|компот|вода/.test(s)) {
+ if (/імбир|лимон/.test(s)) {
+ impact = `Зігріваючий напій із вмістом води ${calcWaterInFood(it)} г. Імбир і лимон підтримують імунітет та м'яко тонізують.`;
+ tip = sug > 10 ? `У цій порції ~${sug.toFixed(1)} г цукру — спробуйте зменшити його кількість або замінити на часточку лимона.` : `Чудовий варіант для підтримки водного балансу в першій половині дня.`;
+ tags = ["Імунітет", "Гідратація", "Тонус", "Травлення"];
+ } else if (/кав|лате|еспресо|капучино/.test(s)) {
+ impact = `Стимулює концентрацію та бадьорість. Додає ${calcWaterInFood(it)} г рідини до денного балансу.`;
+ tip = `Найкраще пити після їжі та не пізніше ніж за 6 годин до сну, щоб не погіршувати якість відпочинку.`;
+ tags = ["Концентрація", "Енергія", "Метаболізм"];
+ } else {
+ impact = `Допомагає підтримувати водний баланс (${calcWaterInFood(it)} г рідини в порції) без зайвого навантаження на шлунок.`;
+ tip = sug > 12 ? `Зверніть увагу на кількість цукру (${sug.toFixed(1)} г) — це швидкі вуглеводи.` : `Добре поєднується з основними прийомами їжі.`;
+ tags = ["Гідратація", "Легкість", "Енергія"];
+ }
+ } else if (/сирник|творог|сир|йогурт|кефір|молок/.test(s)) {
+ impact = `Джерело білка (${p.toFixed(1)} г) і кальцію для підтримки м'язів, кісток та тривалої ситості.`;
+ tip = sug > 10 ? `Містить ${sug.toFixed(1)} г цукру — чудово підійде на сніданок або перед активністю, краще з ягодами замість сиропу.` : `Поєднуйте зі свіжими ягодами, горіхами або зеленню залежно від того, солодка це страва чи солона.`;
+ tags = ["М'язи", "Кістки та зуби", "Ситість", "Відновлення"];
+ } else if (/яйц|омлет|яєчн/.test(s)) {
+ impact = `Високоякісний білок (${p.toFixed(1)} г) та корисні жири (${f.toFixed(1)} г) для стабільного рівня енергії без різких стрибків цукру.`;
+ tip = `Додайте свіжі овочі або зелень, щоб збагатити порцію клітковиною та вітаміном C.`;
+ tags = ["Мозок", "М'язи", "Довга ситість", "Зір"];
+ } else if (/салат|овоч|огір|помідор|капуст|брокол|зелень/.test(s)) {
+ impact = `Низькокалорійне джерело клітковини (${fib.toFixed(1)} г), вітамінів та води для легкого травлення.`;
+ tip = `Заправка з 1 ч. л. оливкової олії допоможе краще засвоїти жиророзчинні вітаміни (A, E, K).`;
+ tags = ["Травлення", "Імунітет", "Мікрофлора", "Легкість"];
+ } else if (/борщ|суп|бульйон/.test(s)) {
+ impact = `Збалансована рідка страва, яка добре насичує при відносно помірній калорійності (${Math.round(kcal)} ккал) та підтримує водний баланс.`;
+ tip = `Подавайте зі столовою ложкою йогурту або нежирної сметани замість майонезу.`;
+ tags = ["Травлення", "Гідратація", "Ситість", "Імунітет"];
+ } else if (/кур|індич|м'яс|котлет|стейк|ялов|свинин|риб|лосос|тунец/.test(s)) {
+ impact = `Основне джерело білка (${p.toFixed(1)} г) для відновлення тканин, імунітету та збереження м'язової маси.`;
+ tip = f > 15 ? `Доволі ситна порція за жирами (${f.toFixed(1)} г) — гарніром краще обрати свіжі овочі.` : `Ідеально поєднується зі складними вуглеводами (крупи) та овочевим салатом.`;
+ tags = ["М'язи", "Сила", "Імунітет", "Відновлення"];
+ } else if (/банан|яблук|фрукт|ягод|апельс|мандарин/.test(s)) {
+ impact = `Швидка природна енергія (${c.toFixed(1)} г вуглеводів) разом із клітковиною (${fib.toFixed(1)} г) та мікроелементами.`;
+ tip = `Краще їсти як перекус у поєднанні з жменею горіхів або йогуртом, щоб довше залишатися ситим.`;
+ tags = ["Швидка енергія", "Імунітет", "Серце", "Настрій"];
+ } else if (/торт|шокол|печив|цукер|тістеч|булк|випічк/.test(s)) {
+ impact = `Десертна страва з високою енергетичною щільністю (${Math.round(kcal)} ккал) та швидкими вуглеводами (${c.toFixed(1)} г).`;
+ tip = `Щоб уникнути різких стрибків цукру в крові, насолоджуйтеся десертом одразу після основного білкового прийому їжі.`;
+ tags = ["Швидка енергія", "Настрій"];
+ } else if (p >= f && p >= c * 0.6 && p > 8) {
+ impact = `Білковий акцент (${p.toFixed(1)} г) — добре підтримує м'язи та забезпечує тривале відчуття ситості.`;
+ tip = `Додайте трохи овочів для клітковини та легшого засвоєння.`;
+ tags = ["М'язи", "Ситість", "Відновлення"];
+ } else if (f > p && f > c * 0.5) {
+ impact = `Калорійна страва з акцентом на жири (${f.toFixed(1)} г) — дає тривалий запас енергії та сприяє засвоєнню вітамінів.`;
+ tip = `Контролюйте розмір порції та балансуйте її легким білком або овочами протягом дня.`;
+ tags = ["Енергія", "Гормональний баланс", "Ситість"];
+ } else {
+ impact = `Джерело енергії на основі вуглеводів (${c.toFixed(1)} г) із часткою білка ${p.toFixed(1)} г та жирів ${f.toFixed(1)} г.`;
+ tip = fib < 2 ? `У цій страві небагато клітковини — поєднайте її зі свіжою зеленню або овочами.` : `Збалансована порція, яка добре підходить для підтримки активності.`;
+ tags = ["Енергія", "Працездатність", "Ситість"];
+ }
+ return { impact, tip, tags };
+ }
+
  function showFoodInfo(id) {
  const it = findEntryById(id); if (!it) return;
  const m = estimateMicros(it.kcal, it.protein, it.carbs, it.fat, it.fiber, it.sugar, it.salt, it.grams);
  const kj = Math.round(Number(it.kcal || 0) * 4.184);
  const waterG = calcWaterInFood(it);
  const safeName = (it.name || "").replace(/'/g, "\\'");
+ const ins = buildFoodHealthInsights(it);
  document.getElementById("infoTitle").textContent = `${getFoodEmoji(it.name)} ${it.name}`;
  document.getElementById("infoBody").innerHTML = `
  <b>${it.portion_label}</b> · <b>${Math.round(it.kcal)} ${tStr("kcal")}</b> (${kj} кДж)
@@ -1903,21 +1996,16 @@
  <div class="nut-row"><span class="nut-row-left">${tStr("sugar")}</span><span class="nut-row-right">${it.sugar || 0} ${tStr("g")}</span></div>
  <details class="info-acc" open>
  <summary><span>${tStr("health_impact")}</span><span>▾</span></summary>
- <p>${it.name}: збалансовано впливає на енергію та ситість залежно від частки білків (${it.protein || 0} ${tStr("g")}), жирів (${it.fat || 0} ${tStr("g")}) та вуглеводів (${it.carbs || 0} ${tStr("g")}).</p>
+ <p>${ins.impact}</p>
  </details>
  <details class="info-acc">
  <summary><span>${tStr("practical_tips")}</span><span>▾</span></summary>
- <p>Поєднуйте з клітковиною (свіжі овочі або зелень) та достатньою кількістю води для кращого засвоєння і тривалої ситості.</p>
+ <p>${ins.tip}</p>
  </details>
  <details class="info-acc">
  <summary><span>${tStr("positive_impact")}</span><span>▾</span></summary>
  <div class="info-tags">
- <span class="stab">Імунітет</span>
- <span class="stab">Травлення</span>
- <span class="stab">Енергія</span>
- <span class="stab">Серце</span>
- <span class="stab">Судини</span>
- <span class="stab">Нервова система</span>
+ ${ins.tags.map(tag => `<span class="stab">${tag}</span>`).join("")}
  </div>
  </details>
  ${renderMicrosHtml(m)}
