@@ -5,7 +5,6 @@ import os
 from contextlib import asynccontextmanager
 from datetime import date
 from typing import Optional
-
 import httpx
 import uvicorn
 from aiogram import Bot
@@ -17,6 +16,7 @@ from pydantic import BaseModel
 
 from ai_nutrition import analyze_food_text_ai, analyze_activity_ai
 from database import (
+    get_pool,
     init_db,
     search_foods_db,
     upsert_catalog_food,
@@ -42,11 +42,8 @@ from database import (
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
 ADMIN_IDS = {
-    int(x.strip())
-    for x in os.getenv("ADMIN_IDS", "").split(",")
-    if x.strip().isdigit()
+    int(x.strip()) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()
 }
-
 GEMINI_MODELS = list(dict.fromkeys([
     m for m in [
         os.getenv("GEMINI_MODEL", "").strip(),
@@ -80,13 +77,8 @@ EXTRA_SEED_FOODS = [
     {"name": "Салат Цезар з куркою", "category": "dish", "kcal": 158, "protein": 12.0, "carbs": 5.5, "fat": 9.8, "fiber": 1.2, "sugar": 1.1, "salt": 0.7},
 ]
 
-
 def _calc_kcal_from_weight(
-    weight: float,
-    height: float = 175.0,
-    age: int = 30,
-    factor: float = 1.25,
-    goal: str = "deficit",
+    weight: float, height: float = 175.0, age: int = 30, factor: float = 1.25, goal: str = "deficit",
 ) -> float:
     bmr = 10 * weight + 6.25 * height - 5 * age + 5
     tdee = bmr * factor
@@ -95,7 +87,6 @@ def _calc_kcal_from_weight(
     if goal == "surplus":
         return round(tdee + 300)
     return round(tdee)
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -109,11 +100,17 @@ async def lifespan(app: FastAPI):
                 pass
     yield
 
-
 app = FastAPI(title="CaloLaba Mini App", lifespan=lifespan)
 os.makedirs("static", exist_ok=True)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
+@app.get("/mascot.jpg")
+async def get_mascot():
+    if os.path.exists("static/mascot.jpg"):
+        return FileResponse("static/mascot.jpg")
+    if os.path.exists("mascot.jpg"):
+        return FileResponse("mascot.jpg")
+    return HTMLResponse("Not found", status_code=404)
 
 class FoodEntryReq(BaseModel):
     user_id: int = 1001
@@ -133,20 +130,17 @@ class FoodEntryReq(BaseModel):
     photo_data: Optional[str] = None
     micros_json: Optional[str] = None
 
-
 class MealPhotoReq(BaseModel):
     user_id: int = 1001
     log_date: str
     meal_type: str
     photo_data: str
 
-
 class BulkActionReq(BaseModel):
     user_id: int = 1001
     entry_ids: list[int]
     target_meal_type: str = "breakfast"
     target_date: Optional[str] = None
-
 
 class ActivityReq(BaseModel):
     user_id: int = 1001
@@ -155,33 +149,27 @@ class ActivityReq(BaseModel):
     minutes: int = 30
     kcal_burned: float = 0
 
-
 class ActivityAiReq(BaseModel):
     user_id: int = 1001
     title: str
     minutes: int = 30
-
 
 class WaterReq(BaseModel):
     user_id: int = 1001
     log_date: Optional[str] = None
     delta_ml: int = 250
 
-
 class InvoiceReq(BaseModel):
     user_id: int
     plan: str = "month"
 
-
 class AiLookupReq(BaseModel):
     query: str
-
 
 class ProfileReq(BaseModel):
     user_id: int = 1001
     country: str = "ua"
     goal: str = "deficit"
-
 
 class MetricsReq(BaseModel):
     user_id: int = 1001
@@ -200,18 +188,15 @@ class MetricsReq(BaseModel):
     calf: Optional[float] = None
     arm: Optional[float] = None
 
-
 async def _call_gemini_json(parts: list[dict], tag: str = "gemini") -> Optional[dict]:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         print(f"[{tag}] GEMINI_API_KEY not configured", flush=True)
         return None
-
     payload = {
         "contents": [{"parts": parts}],
         "generationConfig": {"responseMimeType": "application/json"},
     }
-
     async with httpx.AsyncClient(timeout=35.0) as client:
         for model in GEMINI_MODELS:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
@@ -219,24 +204,17 @@ async def _call_gemini_json(parts: list[dict], tag: str = "gemini") -> Optional[
                 try:
                     resp = await client.post(url, json=payload)
                     if resp.status_code == 503 and attempt == 0:
-                        print(f"[{tag}] Model {model} 503 UNAVAILABLE, retrying in 1.5s...", flush=True)
                         await asyncio.sleep(1.5)
                         continue
                     if resp.status_code != 200:
-                        print(f"[{tag}] Ошибка модели {model}: {resp.status_code} {resp.text[:300]}", flush=True)
                         break
-
                     raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
                     if raw_text.startswith("```"):
                         raw_text = raw_text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
-                    data = json.loads(raw_text)
-                    print(f"[{tag}] Success with model {model}", flush=True)
-                    return data
-                except Exception as e:
-                    print(f"[{tag}] Model {model} exception: {e}", flush=True)
+                    return json.loads(raw_text)
+                except Exception:
                     break
     return None
-
 
 async def _transcribe_groq_whisper(audio_bytes: bytes, filename: str, mime_type: str) -> Optional[str]:
     if not GROQ_API_KEY:
@@ -251,11 +229,9 @@ async def _transcribe_groq_whisper(audio_bytes: bytes, filename: str, mime_type:
             )
             if resp.status_code == 200:
                 return (resp.json().get("text") or "").strip()
-            print(f"[voice-food] Groq Whisper error: {resp.status_code} {resp.text[:250]}", flush=True)
-    except Exception as e:
-        print(f"[voice-food] Groq Whisper exception: {e}", flush=True)
+    except Exception:
+        pass
     return None
-
 
 async def _fetch_openfoodfacts(query: str, country: str = "ua") -> list[dict]:
     q = (query or "").strip()
@@ -276,16 +252,11 @@ async def _fetch_openfoodfacts(query: str, country: str = "ua") -> list[dict]:
                 resp = await client.get(
                     f"https://{subdomain}.openfoodfacts.org/cgi/search.pl",
                     params={
-                        "search_terms": q,
-                        "search_simple": 1,
-                        "action": "process",
-                        "json": 1,
-                        "page_size": 25,
+                        "search_terms": q, "search_simple": 1, "action": "process", "json": 1, "page_size": 25,
                         "lc": "uk" if country == "ua" else ("pl" if country == "pl" else ("de" if country == "de" else "en")),
                     },
                 )
                 products = resp.json().get("products", []) if resp.status_code == 200 else []
-
             for p in products:
                 name = (p.get("product_name_uk") or p.get("product_name") or "").strip()
                 nut = p.get("nutriments") or {}
@@ -293,24 +264,17 @@ async def _fetch_openfoodfacts(query: str, country: str = "ua") -> list[dict]:
                 if not name or kcal is None:
                     continue
                 item = {
-                    "name": name,
-                    "category": "product",
-                    "barcode": p.get("code"),
-                    "kcal": round(float(kcal or 0), 1),
-                    "protein": round(float(nut.get("proteins_100g") or 0), 1),
-                    "carbs": round(float(nut.get("carbohydrates_100g") or 0), 1),
-                    "fat": round(float(nut.get("fat_100g") or 0), 1),
-                    "fiber": round(float(nut.get("fiber_100g") or 0), 1),
-                    "sugar": round(float(nut.get("sugars_100g") or 0), 1),
-                    "salt": round(float(nut.get("salt_100g") or 0), 2),
-                    "source": "off",
+                    "name": name, "category": "product", "barcode": p.get("code"),
+                    "kcal": round(float(kcal or 0), 1), "protein": round(float(nut.get("proteins_100g") or 0), 1),
+                    "carbs": round(float(nut.get("carbohydrates_100g") or 0), 1), "fat": round(float(nut.get("fat_100g") or 0), 1),
+                    "fiber": round(float(nut.get("fiber_100g") or 0), 1), "sugar": round(float(nut.get("sugars_100g") or 0), 1),
+                    "salt": round(float(nut.get("salt_100g") or 0), 2), "source": "off",
                 }
                 results.append(item)
                 await upsert_catalog_food(item)
     except Exception:
         pass
     return results
-
 
 @app.get("/")
 async def index():
@@ -320,6 +284,17 @@ async def index():
         return FileResponse("index.html")
     return HTMLResponse("# index.html not found")
 
+@app.get("/api/calendar")
+async def api_calendar(user_id: int = 1001, month: str = ""):
+    pool = await get_pool()
+    m = (month or date.today().isoformat()[:7]).strip()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT log_date, SUM(kcal) AS kcal FROM food_entries "
+            "WHERE user_id = $1 AND log_date LIKE $2 GROUP BY log_date",
+            user_id, f"{m}%"
+        )
+    return {"days": {r["log_date"]: round(float(r["kcal"] or 0)) for r in rows}}
 
 @app.get("/api/foods/search")
 async def api_search_foods(q: str = "", category: str = "all", country: str = "ua"):
@@ -334,7 +309,6 @@ async def api_search_foods(q: str = "", category: str = "all", country: str = "u
                 existing_names.add(o["name"].lower())
     return {"items": items[:40]}
 
-
 @app.post("/api/foods/ai-lookup")
 async def api_ai_lookup(req: AiLookupReq):
     q = (req.query or "").strip()
@@ -346,8 +320,7 @@ async def api_ai_lookup(req: AiLookupReq):
         grams = float(data.get("grams") or 100) or 100.0
         scale = 100.0 / grams
         item = {
-            "name": data.get("title") or q,
-            "category": "dish",
+            "name": data.get("title") or q, "category": "dish",
             "kcal": round(float(data.get("calories") or 0) * scale, 1),
             "protein": round(float(data.get("protein") or 0) * scale, 1),
             "carbs": round(float(data.get("carbs") or 0) * scale, 1),
@@ -366,7 +339,6 @@ async def api_ai_lookup(req: AiLookupReq):
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
-
 @app.post("/api/activity/ai-lookup")
 async def api_activity_ai_lookup(req: ActivityAiReq):
     metrics = await get_user_metrics(req.user_id)
@@ -374,19 +346,16 @@ async def api_activity_ai_lookup(req: ActivityAiReq):
     res = await analyze_activity_ai(req.title, req.minutes, weight)
     return {"ok": True, "item": res}
 
-
 @app.post("/api/profile")
 async def api_save_profile(req: ProfileReq):
     await save_user_profile(req.user_id, req.country, req.goal)
     prof = await get_user_profile(req.user_id)
     return {"status": "ok", "profile": prof}
 
-
 @app.get("/api/metrics")
 async def api_get_metrics(user_id: int = 1001):
     items = await get_user_metrics(user_id)
     return {"items": items}
-
 
 @app.post("/api/metrics")
 async def api_save_metrics(req: MetricsReq):
@@ -397,12 +366,10 @@ async def api_save_metrics(req: MetricsReq):
     items = await get_user_metrics(req.user_id)
     return {"status": "ok", "items": items}
 
-
 @app.delete("/api/metrics")
 async def api_delete_metrics(user_id: int, log_date: str):
     await delete_user_metrics(user_id, log_date)
     return {"status": "ok"}
-
 
 @app.get("/api/day")
 async def api_get_day(user_id: int = 1001, log_date: Optional[str] = None):
@@ -420,17 +387,11 @@ async def api_get_day(user_id: int = 1001, log_date: Optional[str] = None):
         last = metrics[-1]
         prev = metrics[-2] if len(metrics) >= 2 else None
         w = last.get("weight")
-        delta = (
-            round(float(w) - float(prev["weight"]), 1)
-            if (w is not None and prev and prev.get("weight") is not None)
-            else 0.0
-        )
+        delta = round(float(w) - float(prev["weight"]), 1) if (w is not None and prev and prev.get("weight") is not None) else 0.0
         data["user"]["weight"] = w
         data["user"]["weight_delta"] = delta
         if w:
-            data["user"]["daily_kcal_goal"] = _calc_kcal_from_weight(
-                float(w), height, age, factor, goal
-            )
+            data["user"]["daily_kcal_goal"] = _calc_kcal_from_weight(float(w), height, age, factor, goal)
     else:
         data["user"]["weight"] = None
         data["user"]["weight_delta"] = 0.0
@@ -438,19 +399,16 @@ async def api_get_day(user_id: int = 1001, log_date: Optional[str] = None):
     data["user"]["country"] = prof.get("country", "ua")
     return data
 
-
 @app.post("/api/meal-photo")
 async def api_save_meal_photo(req: MealPhotoReq):
     await save_meal_photo(req.user_id, req.log_date, req.meal_type, req.photo_data)
     return {"ok": True}
-
 
 @app.get("/api/meal-photos")
 async def api_get_meal_photos(user_id: int = 1001, log_date: Optional[str] = None):
     d = log_date or date.today().isoformat()
     photos = await get_meal_photos(user_id, d)
     return {"photos": photos}
-
 
 @app.post("/api/food")
 async def api_add_food(req: FoodEntryReq):
@@ -460,42 +418,32 @@ async def api_add_food(req: FoodEntryReq):
     entry_id = await add_food_entry(req.user_id, data)
     return {"status": "ok", "id": entry_id}
 
-
 @app.put("/api/food/{entry_id}")
 async def api_update_food(entry_id: int, req: FoodEntryReq):
     data = req.model_dump()
     ok = await update_food_entry(req.user_id, entry_id, data)
     return {"status": "ok" if ok else "not_found", "id": entry_id}
 
-
 @app.post("/api/food/bulk/delete")
 async def api_bulk_delete(req: BulkActionReq):
     count = await bulk_delete_entries(req.user_id, req.entry_ids)
     return {"status": "ok", "deleted": count}
 
-
 @app.post("/api/food/bulk/move")
 async def api_bulk_move(req: BulkActionReq):
-    count = await bulk_move_entries(
-        req.user_id, req.entry_ids, req.target_meal_type, req.target_date
-    )
+    count = await bulk_move_entries(req.user_id, req.entry_ids, req.target_meal_type, req.target_date)
     return {"status": "ok", "moved": count}
-
 
 @app.post("/api/food/bulk/copy")
 async def api_bulk_copy(req: BulkActionReq):
     d = req.target_date or date.today().isoformat()
-    count = await bulk_copy_entries(
-        req.user_id, req.entry_ids, req.target_meal_type, d
-    )
+    count = await bulk_copy_entries(req.user_id, req.entry_ids, req.target_meal_type, d)
     return {"status": "ok", "copied": count}
-
 
 @app.post("/api/food/bulk/save-dishes")
 async def api_bulk_save_dishes(req: BulkActionReq):
     count = await bulk_save_to_my_dishes(req.user_id, req.entry_ids)
     return {"status": "ok", "saved": count}
-
 
 @app.post("/api/activity")
 async def api_add_activity(req: ActivityReq):
@@ -503,13 +451,11 @@ async def api_add_activity(req: ActivityReq):
     aid = await add_activity(req.user_id, d, req.title, req.minutes, req.kcal_burned)
     return {"status": "ok", "id": aid}
 
-
 @app.post("/api/water")
 async def api_add_water(req: WaterReq):
     d = req.log_date or date.today().isoformat()
     new_ml = await add_water(req.user_id, d, req.delta_ml)
     return {"status": "ok", "water_ml": new_ml}
-
 
 @app.post("/api/payments/create-invoice")
 async def api_create_invoice(req: InvoiceReq):
@@ -533,138 +479,79 @@ async def api_create_invoice(req: InvoiceReq):
     finally:
         await bot.session.close()
 
-
 @app.post("/api/pro/toggle")
 async def api_toggle_pro(user_id: int = 1001, enable: bool = True):
     await set_user_pro(user_id, enable)
     return {"status": "ok", "is_pro": enable}
 
-
 @app.post("/api/voice-food")
 async def api_voice_food(
-    user_id: int = Form(1001),
-    meal_type: str = Form("snack1"),
-    log_date: Optional[str] = Form(None),
-    file: UploadFile = File(...),
+    user_id: int = Form(1001), meal_type: str = Form("snack1"), log_date: Optional[str] = Form(None), file: UploadFile = File(...),
 ):
     audio_bytes = await file.read()
     raw_mime = (file.content_type or "audio/webm").split(";")[0].strip()
-    mime_type = (
-        raw_mime
-        if raw_mime in ("audio/ogg", "audio/webm", "audio/mp4", "audio/mpeg", "audio/wav")
-        else "audio/webm"
-    )
+    mime_type = raw_mime if raw_mime in ("audio/ogg", "audio/webm", "audio/mp4", "audio/mpeg", "audio/wav") else "audio/webm"
     filename = file.filename or ("voice.mp4" if "mp4" in mime_type else "voice.webm")
     b64_audio = base64.b64encode(audio_bytes).decode("utf-8")
-
     prompt = (
-        "Прослухай аудіо, де користувач називає, що він з'їв або випив. "
-        "Поверни ЛИШЕ валідний JSON без markdown-обгорток із полями: "
-        '{"transcript": "дослівний текст", "title": "коротка назва страви", '
-        '"grams": число_грамів, "calories": число_ккал, "protein": число, '
-        '"carbs": число, "fat": число, "fiber": число, "sugar": число, "salt": число}. '
-        "Якщо вагу не вказано, оціни стандартну порцію."
+        "Прослухай аудіо, де користувач називає, що він з'їв або випив. Поверни ЛИШЕ валідний JSON: "
+        '{"transcript": "...", "title": "...", "grams": 100, "calories": 0, "protein": 0, "carbs": 0, "fat": 0, "fiber": 0, "sugar": 0, "salt": 0}.'
     )
-
-    data = await _call_gemini_json(
-        [
-            {"text": prompt},
-            {"inline_data": {"mime_type": mime_type, "data": b64_audio}},
-        ],
-        tag="voice-food",
-    )
-
+    data = await _call_gemini_json([{"text": prompt}, {"inline_data": {"mime_type": mime_type, "data": b64_audio}}], tag="voice-food")
     if not data:
         transcript = await _transcribe_groq_whisper(audio_bytes, filename, mime_type)
         if transcript:
             data = await analyze_food_text_ai(transcript)
             data["transcript"] = transcript
-
     if not data:
-        return {"ok": False, "error": "Voice recognition error (Gemini & Groq unavailable)"}
-
+        return {"ok": False, "error": "Voice recognition error"}
     text = (data.get("transcript") or data.get("title") or "").strip()
     entry = {
-        "log_date": log_date or date.today().isoformat(),
-        "meal_type": meal_type or "snack1",
+        "log_date": log_date or date.today().isoformat(), "meal_type": meal_type or "snack1",
         "name": data.get("title", text[:40] or "Страва з голосу"),
         "portion_label": f"{int(round(float(data.get('grams', 100))))} г",
-        "grams": float(data.get("grams", 100)),
-        "kcal": float(data.get("calories", 0)),
-        "protein": float(data.get("protein", 0)),
-        "carbs": float(data.get("carbs", 0)),
-        "fat": float(data.get("fat", 0)),
-        "fiber": float(data.get("fiber", 0)),
-        "sugar": float(data.get("sugar", 0)),
-        "salt": float(data.get("salt", 0)),
-        "source": "ai_voice",
+        "grams": float(data.get("grams", 100)), "kcal": float(data.get("calories", 0)),
+        "protein": float(data.get("protein", 0)), "carbs": float(data.get("carbs", 0)),
+        "fat": float(data.get("fat", 0)), "fiber": float(data.get("fiber", 0)),
+        "sugar": float(data.get("sugar", 0)), "salt": float(data.get("salt", 0)), "source": "ai_voice",
     }
     entry_id = await add_food_entry(user_id, entry)
     return {"ok": True, "text": text, "entry_id": entry_id, "entry": entry}
 
-
 @app.post("/api/photo-food")
 async def api_photo_food(
-    user_id: int = Form(1001),
-    meal_type: str = Form("lunch"),
-    log_date: Optional[str] = Form(None),
-    file: UploadFile = File(...),
+    user_id: int = Form(1001), meal_type: str = Form("lunch"), log_date: Optional[str] = Form(None), file: UploadFile = File(...),
 ):
     img_bytes = await file.read()
     raw_mime = (file.content_type or "image/jpeg").split(";")[0].strip()
-    mime_type = (
-        raw_mime
-        if raw_mime in ("image/jpeg", "image/png", "image/webp")
-        else "image/jpeg"
-    )
+    mime_type = raw_mime if raw_mime in ("image/jpeg", "image/png", "image/webp") else "image/jpeg"
     b64_img = base64.b64encode(img_bytes).decode("utf-8")
-
     prompt = (
-        "Проаналізуй фото їжі та розбий на ОКРЕМІ продукти/страви. "
-        "Оціни реальну вагу в грамах, калорії, білки, вуглеводи, жири, клітковину, цукор та сіль. "
-        "Поверни ЛИШЕ валідний JSON без markdown-обгорток: "
-        '{"items": [{"title": "Назва страви", "grams": число, "calories": число, '
-        '"protein": число, "carbs": число, "fat": число, "fiber": число, "sugar": число, "salt": число}]}.'
+        "Проаналізуй фото їжі та розбий на ОКРЕМІ продукти/страви. Поверни ЛИШЕ валідний JSON: "
+        '{"items": [{"title": "...", "grams": 100, "calories": 0, "protein": 0, "carbs": 0, "fat": 0, "fiber": 0, "sugar": 0, "salt": 0}]}.'
     )
-
-    data = await _call_gemini_json(
-        [
-            {"text": prompt},
-            {"inline_data": {"mime_type": mime_type, "data": b64_img}},
-        ],
-        tag="photo-food",
-    )
+    data = await _call_gemini_json([{"text": prompt}, {"inline_data": {"mime_type": mime_type, "data": b64_img}}], tag="photo-food")
     if not data:
         return {"ok": False, "error": "Gemini API error"}
-
     items = data.get("items") if isinstance(data.get("items"), list) else ([data] if data.get("title") else [])
     if not items:
         return {"ok": False, "error": "No food detected"}
-
     target_date = log_date or date.today().isoformat()
     saved = []
     for it in items:
         entry = {
-            "log_date": target_date,
-            "meal_type": meal_type or "lunch",
+            "log_date": target_date, "meal_type": meal_type or "lunch",
             "name": str(it.get("title") or "Страва з фото"),
             "portion_label": f"{int(round(float(it.get('grams', 100))))} г",
-            "grams": float(it.get("grams", 100)),
-            "kcal": float(it.get("calories", 0)),
-            "protein": float(it.get("protein", 0)),
-            "carbs": float(it.get("carbs", 0)),
-            "fat": float(it.get("fat", 0)),
-            "fiber": float(it.get("fiber", 0)),
-            "sugar": float(it.get("sugar", 0)),
-            "salt": float(it.get("salt", 0)),
-            "source": "ai_photo",
+            "grams": float(it.get("grams", 100)), "kcal": float(it.get("calories", 0)),
+            "protein": float(it.get("protein", 0)), "carbs": float(it.get("carbs", 0)),
+            "fat": float(it.get("fat", 0)), "fiber": float(it.get("fiber", 0)),
+            "sugar": float(it.get("sugar", 0)), "salt": float(it.get("salt", 0)), "source": "ai_photo",
         }
         entry_id = await add_food_entry(user_id, entry)
         entry["id"] = entry_id
         saved.append(entry)
-
     return {"ok": True, "items": saved}
-
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", "8000"))
