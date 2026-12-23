@@ -40,9 +40,23 @@
  }
  .user-head { display: flex; align-items: center; gap: 10px; position: relative; }
  .avatar {
- width: 38px; height: 38px; border-radius: 50%;
- background: #1c1f24; color: #fff; font-weight: 800; font-size: 16px;
+ width: 42px; height: 42px; border-radius: 50%;
+ background: #1c1f24; overflow: hidden; flex-shrink: 0;
+ border: 2px solid #f6c324;
+ box-shadow: 0 2px 10px rgba(246, 195, 36, 0.35);
  display: flex; align-items: center; justify-content: center;
+ animation: mascotPop 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) forwards,
+            mascotGlow 2.4s ease-in-out 0.8s 2;
+ }
+ .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+ @keyframes mascotPop {
+ 0%   { transform: scale(0.3) rotate(-18deg); opacity: 0; }
+ 60%  { transform: scale(1.14) rotate(6deg); opacity: 1; }
+ 100% { transform: scale(1) rotate(0deg); opacity: 1; }
+ }
+ @keyframes mascotGlow {
+ 0%, 100% { box-shadow: 0 2px 10px rgba(246, 195, 36, 0.35); }
+ 50%      { box-shadow: 0 0 18px rgba(255, 130, 0, 0.75); }
  }
  .date-title { font-size: 18px; font-weight: 800; line-height: 1.1; }
  .date-sub { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
@@ -92,6 +106,27 @@
  .dot.p { background: #6e56cf; } .dot.f { background: #e59b00; } .dot.c { background: #2f95f0; }
  .macro-val { font-size: 14px; font-weight: 800; margin-top: 2px; }
  .macro-val span { font-weight: 500; color: var(--muted); }
+
+ /* Macro Donut Chart */
+ .macro-donut-wrap { display: flex; align-items: center; gap: 16px; margin: 12px 0; }
+ .macro-donut {
+ width: 84px; height: 84px; border-radius: 50%; flex-shrink: 0;
+ display: flex; align-items: center; justify-content: center;
+ position: relative; background: #edf0ee;
+ }
+ .macro-donut::after {
+ content: attr(data-kcal);
+ width: 56px; height: 56px; border-radius: 50%; background: #fff;
+ display: flex; align-items: center; justify-content: center;
+ font-size: 13px; font-weight: 800; color: var(--text);
+ }
+ .macro-legend { flex: 1; font-size: 13px; line-height: 1.7; }
+ .macro-legend b { float: right; }
+ .water-badge {
+ display: flex; align-items: center; justify-content: space-between;
+ background: var(--blue-soft); color: #1558b0; border-radius: 12px;
+ padding: 9px 12px; font-weight: 700; font-size: 14px; margin: 10px 0;
+ }
 
  .meal-circles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
  .meal-circle-item { display: flex; flex-direction: column; align-items: center; text-align: center; cursor: pointer; }
@@ -186,6 +221,7 @@
  background: #fff; font-size: 16px; font-weight: 800; cursor: pointer;
  }
  .w-custom-btn.plus { background: var(--blue); border-color: var(--blue); color: #fff; }
+ .w-food-note { font-size: 11px; color: #2b6cb0; margin-top: 8px; text-align: center; font-weight: 600; }
 
  /* Activity & Weight Cards */
  .split-card { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
@@ -343,7 +379,9 @@
  <div id="page-diary" class="page active">
  <div class="topbar">
  <div class="user-head">
- <div class="avatar" id="userAvatar">C</div>
+ <div class="avatar" id="userAvatar">
+ <img src="mascot.jpg" alt="CaloLaba" onerror="this.remove();this.parentNode.textContent='🔥';" />
+ </div>
  <div>
  <div class="date-title" id="dateTitle">Сьогодні</div>
  <div class="date-sub" id="dateSub">22 грудня ▾</div>
@@ -453,6 +491,7 @@
  <button class="w-custom-btn" onclick="applyCustomWater(-1)">−</button>
  <button class="w-custom-btn plus" onclick="applyCustomWater(1)">+</button>
  </div>
+ <div class="w-food-note" id="waterFoodNote" style="display:none;">💧 У тому числі з їжі: +0 мл</div>
  </div>
 
  <!-- Активність -->
@@ -804,12 +843,38 @@
  </div>
  </div>
 
+ <!-- Report Error Modal -->
+ <div class="modal-bg" id="reportModal" onclick="if(event.target===this)closeModal('reportModal')">
+ <div class="modal">
+ <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+ <h3 style="margin:0;">Повідомити про помилку</h3>
+ <button style="border:none;background:none;font-size:20px;cursor:pointer;" onclick="closeModal('reportModal')">✖</button>
+ </div>
+ <div id="reportFoodName" style="font-size:13px;color:var(--muted);margin-bottom:10px;"></div>
+ <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
+ <button class="stab" onclick="this.classList.toggle('active')">Калорії або макроси</button>
+ <button class="stab" onclick="this.classList.toggle('active')">Назва</button>
+ <button class="stab" onclick="this.classList.toggle('active')">Порція або вага</button>
+ <button class="stab" onclick="this.classList.toggle('active')">Фото продукту</button>
+ <button class="stab" onclick="this.classList.toggle('active')">Дублікат</button>
+ <button class="stab" onclick="this.classList.toggle('active')">Щось інше</button>
+ </div>
+ <div class="field">
+ <label>Додати фото етикетки (необов'язково)</label>
+ <input type="file" id="reportPhotoInput" accept="image/*" />
+ </div>
+ <div class="field">
+ <label>Коментар (необов'язково)</label>
+ <input id="reportComment" placeholder="Опиши, що не так..." />
+ </div>
+ <button class="btn-primary" onclick="submitReport()">Надіслати</button>
+ </div>
+ </div>
+
  <script>
  const tg = window.Telegram?.WebApp;
  if (tg) { tg.ready(); tg.expand(); }
  const userId = tg?.initDataUnsafe?.user?.id || 1001;
- const firstName = tg?.initDataUnsafe?.user?.first_name || "C";
- document.getElementById("userAvatar").textContent = (firstName[0] || "C").toUpperCase();
 
  // ---- I18N ----
  const I18N = {
@@ -939,6 +1004,7 @@
  let editingEntryId = null;
  let searchTimer = null;
  let dbSearchTimer = null;
+ let reportTargetName = "";
 
  let mediaRecorder = null, voiceChunks = [], voiceStream = null, isRecordingVoice = false;
  let html5Scanner = null, scannerCameras = [], currentCameraIdx = 0;
@@ -965,6 +1031,13 @@
  if (/шокол|торт|печив|цукер|тістеч/.test(s)) return "🍰";
  if (/вод/.test(s)) return "💧";
  return "🍽️";
+ }
+
+ function calcWaterInFood(it) {
+ if (it.water_g != null) return Math.max(0, Math.round(Number(it.water_g)));
+ const g = Math.max(1, Number(it.grams || 100));
+ const solid = Number(it.protein || 0) + Number(it.carbs || 0) + Number(it.fat || 0) + Number(it.fiber || 0);
+ return Math.max(0, Math.round(g - solid));
  }
 
  function estimateMicros(kcal, protein, carbs, fat, fiber, sugar, salt, grams) {
@@ -994,6 +1067,23 @@
  alcohol: 0,
  caffeine: 0
  };
+ }
+
+ function renderMacroDonutHtml(kcal, p, c, f) {
+ const total = Math.max(0.1, Number(p) + Number(c) + Number(f));
+ const pPct = Math.round((p / total) * 100);
+ const cPct = Math.round((c / total) * 100);
+ const fPct = Math.max(0, 100 - pPct - cPct);
+ const grad = `conic-gradient(#6e56cf 0% ${pPct}%, #2f95f0 ${pPct}% ${pPct + cPct}%, #e59b00 ${pPct + cPct}% 100%)`;
+ return `
+ <div class="macro-donut-wrap">
+ <div class="macro-donut" data-kcal="${Math.round(kcal)}" style="background:${grad};"></div>
+ <div class="macro-legend">
+ <div><i class="dot p"></i> Білки <b>${Number(p).toFixed(1)} г (${pPct}%)</b></div>
+ <div><i class="dot c"></i> Вуглеводи <b>${Number(c).toFixed(1)} г (${cPct}%)</b></div>
+ <div><i class="dot f"></i> Жири <b>${Number(f).toFixed(1)} г (${fPct}%)</b></div>
+ </div>
+ </div>`;
  }
 
  function renderMicrosHtml(m) {
@@ -1162,14 +1252,23 @@
  document.getElementById("ring-dinner").classList.toggle("has-items", dK > 0);
  document.getElementById("ring-snack1").classList.toggle("has-items", sK > 0);
 
- // Water glass
+ // Water glass (drinks + water from food)
+ const allEntries = Object.values(meals || {}).flat();
+ const foodWaterMl = allEntries.reduce((s, it) => s + calcWaterInFood(it), 0);
  const wGoal = Number(user.water_goal_ml || 2000);
- const wCur = Number(totals.water_ml || 0);
+ const wCur = Number(totals.water_ml || 0) + foodWaterMl;
  const wRem = Math.max(0, wGoal - wCur);
  const wPct = Math.min(100, Math.round((wCur / Math.max(1, wGoal)) * 100));
  document.getElementById("waterFill").style.height = `${wPct}%`;
  document.getElementById("waterRem").textContent = wRem > 0 ? `${wRem.toLocaleString("uk-UA")} ${tStr("ml")}` : tStr("done");
  document.getElementById("waterGoalLbl").textContent = `${(wGoal / 1000).toFixed(1).replace('.', ',')} л`;
+ const wNote = document.getElementById("waterFoodNote");
+ if (foodWaterMl > 0) {
+ wNote.style.display = "block";
+ wNote.textContent = `💧 Включно з їжею та напоями: +${foodWaterMl.toLocaleString("uk-UA")} ${tStr("ml")}`;
+ } else {
+ wNote.style.display = "none";
+ }
 
  // Activity & Weight
  document.getElementById("actKcalBig").textContent = actKcal;
@@ -1591,23 +1690,57 @@
  if (tg?.openInvoice) tg.openInvoice(data.invoice_link, (s) => { if (s === "paid") { closeModal("proModal"); setTimeout(loadDay, 1200); } });
  else window.open(data.invoice_link, "_blank");
  }
+
+ function openReportModal(foodName) {
+ reportTargetName = foodName;
+ document.getElementById("reportFoodName").textContent = `Продукт: ${foodName}`;
+ document.getElementById("reportComment").value = "";
+ openModal("reportModal");
+ }
+ async function submitReport() {
+ const reasons = Array.from(document.querySelectorAll("#reportModal .stab.active")).map(b => b.textContent);
+ const comment = document.getElementById("reportComment").value.trim();
+ try {
+ await fetch("/api/report-error", {
+ method: "POST",
+ headers: { "Content-Type": "application/json" },
+ body: JSON.stringify({ user_id: userId, food_name: reportTargetName, reasons, comment })
+ });
+ } catch (_) {}
+ closeModal("reportModal");
+ alert("Дякуємо! Ми перевіримо цей продукт.");
+ }
+
  function showFoodInfo(id) {
  const it = findEntryById(id); if (!it) return;
  const m = estimateMicros(it.kcal, it.protein, it.carbs, it.fat, it.fiber, it.sugar, it.salt, it.grams);
+ const kj = Math.round(Number(it.kcal || 0) * 4.184);
+ const waterG = calcWaterInFood(it);
+ const safeName = (it.name || "").replace(/'/g, "\\'");
  document.getElementById("infoTitle").textContent = `${getFoodEmoji(it.name)} ${it.name}`;
  document.getElementById("infoBody").innerHTML = `
- <b>Порція:</b> ${it.portion_label} · <b>${Math.round(it.kcal)} ккал</b><br/>
- <b>Б:</b> ${it.protein} г · <b>В:</b> ${it.carbs} г · <b>Ж:</b> ${it.fat} г · <b>Волокна:</b> ${it.fiber} г
- ${renderMicrosHtml(m)}`;
+ <b>Порція:</b> ${it.portion_label} · <b>${Math.round(it.kcal)} ккал</b> (${kj} кДж)
+ ${renderMacroDonutHtml(it.kcal, it.protein, it.carbs, it.fat)}
+ <div class="water-badge"><span>💧 Вода (враховано в балансі)</span><span>${waterG} г</span></div>
+ <div class="nut-row"><span class="nut-row-left">Клітковина</span><span class="nut-row-right">${it.fiber || 0} г</span></div>
+ <div class="nut-row"><span class="nut-row-left">Цукор</span><span class="nut-row-right">${it.sugar || 0} г</span></div>
+ ${renderMicrosHtml(m)}
+ <button class="mini-btn" style="width:100%;margin-top:14px;padding:10px;text-align:center;"
+ onclick="closeModal('infoModal');openReportModal('${safeName}')">
+ ℹ️ Є помилка? Повідомити
+ </button>`;
  openModal("infoModal");
  }
  function openAnalysisModal() {
  const t = dayData.totals, u = dayData.user;
+ const allEntries = Object.values(dayData.meals || {}).flat();
+ const foodWaterMl = allEntries.reduce((s, it) => s + calcWaterInFood(it), 0);
  const m = estimateMicros(t.kcal, t.protein, t.carbs, t.fat, t.fiber, t.sugar, t.salt, 1000);
  document.getElementById("infoTitle").textContent = "📊 Детальний аналіз за день";
  document.getElementById("infoBody").innerHTML = `
  <b>Споживання:</b> ${t.kcal} / ${u.daily_kcal_goal + (t.activity_kcal || 0)} ккал (з тренуванням +${t.activity_kcal || 0})<br/>
- <b>Вода (напої):</b> ${t.water_ml} / ${u.water_goal_ml} мл
+ <b>Вода (разом):</b> ${t.water_ml + foodWaterMl} / ${u.water_goal_ml} мл (напої: ${t.water_ml} мл, з їжі: ${foodWaterMl} мл)
+ ${renderMacroDonutHtml(t.kcal, t.protein, t.carbs, t.fat)}
  ${renderMicrosHtml(m)}`;
  openModal("infoModal");
  }
