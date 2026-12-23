@@ -494,6 +494,44 @@
  .sticker-banner-txt { font-size: 13px; font-weight: 700; color: #3a2b00; line-height: 1.35; }
  .sticker-banner-sub { font-size: 11px; color: #8a6d1c; font-weight: 500; margin-top: 2px; }
 
+ 
+ /* Goal Progress & BMI Scale */
+ .goal-bar-track {
+ width: 100%; height: 8px; border-radius: 99px; background: #edf0ee; overflow: hidden; margin: 12px 0 8px;
+ }
+ .goal-bar-fill {
+ height: 100%; border-radius: 99px; background: var(--green); transition: width .35s ease;
+ }
+ .goal-meta-row {
+ display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-weight: 600;
+ }
+ .bmi-val-row { display: flex; align-items: center; gap: 10px; margin: 6px 0 14px; }
+ .bmi-big { font-size: 28px; font-weight: 800; line-height: 1; }
+ .bmi-badge {
+ font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 99px;
+ background: #fff3d6; color: #9a6700;
+ }
+ .bmi-track-wrap { position: relative; padding: 8px 0 6px; }
+ .bmi-track {
+ display: grid; grid-template-columns: 16% 24% 20% 40%; gap: 3px; height: 8px; border-radius: 99px; overflow: hidden;
+ }
+ .bmi-seg-under { background: linear-gradient(90deg, #7c3aed, #38bdf8); }
+ .bmi-seg-norm { background: #10b981; }
+ .bmi-seg-over { background: #f59e0b; }
+ .bmi-seg-obese { background: linear-gradient(90deg, #f97316, #ef4444, #991b1b); }
+ .bmi-marker {
+ position: absolute; top: 1px; width: 4px; height: 22px; border-radius: 4px;
+ background: #141715; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.25);
+ transform: translateX(-50%); transition: left .35s ease;
+ }
+ .bmi-labels {
+ display: grid; grid-template-columns: 16% 24% 20% 40%; font-size: 11px; color: var(--muted); margin-top: 6px; font-weight: 600;
+ }
+ .bmi-target-row {
+ display: flex; justify-content: space-between; align-items: center; margin-top: 14px;
+ padding-top: 12px; border-top: 1px solid #f0f2f1;
+ }
+
  </style>
 </head>
 <body>
@@ -763,6 +801,53 @@
  <div class="card-head"><span class="card-title" data-i18n="weight_chart">Графік ваги (кг)</span></div>
  <svg id="weightChart" viewBox="0 0 320 140" style="width:100%;height:140px;background:#fafbfa;border-radius:12px;"></svg>
  <div id="weightEmpty" style="font-size:12px;color:var(--muted);margin-top:6px;">Внесіть вагу нижче, щоб побачити графік.</div>
+ </div>
+ <!-- Goal Progress Card -->
+ <div class="card" id="goalProgressCard">
+ <div class="card-head">
+ <span class="card-title" data-i18n="goal_title">Ціль</span>
+ <button class="card-chevron" onclick="editWeightGoal()" title="Змінити">✎</button>
+ </div>
+ <div style="font-size:22px;font-weight:800;" id="goalRemainingBig">—</div>
+ <div class="goal-bar-track"><div class="goal-bar-fill" id="goalBarFill" style="width:0%;"></div></div>
+ <div class="goal-meta-row">
+ <span id="goalStartLbl">Старт —</span>
+ <span id="goalPctLbl">Пройдено 0 %</span>
+ <span id="goalTargetLbl">Мета —</span>
+ </div>
+ </div>
+ <!-- BMI Card -->
+ <div class="card" id="bmiCard">
+ <div class="card-head">
+ <span class="card-title" data-i18n="bmi_title">Індекс маси тіла</span>
+ <span style="font-size:13px;color:var(--muted);font-weight:600;cursor:pointer;" id="bmiHeightLbl" onclick="editWeightGoal()">зріст — см</span>
+ </div>
+ <div class="bmi-val-row">
+ <span class="bmi-big" id="bmiValBig">—</span>
+ <span class="bmi-badge" id="bmiBadge">—</span>
+ </div>
+ <div class="bmi-track-wrap">
+ <div class="bmi-track">
+ <div class="bmi-seg-under"></div>
+ <div class="bmi-seg-norm"></div>
+ <div class="bmi-seg-over"></div>
+ <div class="bmi-seg-obese"></div>
+ </div>
+ <div class="bmi-marker" id="bmiMarker" style="left:0%;display:none;"></div>
+ </div>
+ <div class="bmi-labels">
+ <span data-i18n="bmi_under">Дефіцит</span>
+ <span data-i18n="bmi_norm">Норма</span>
+ <span data-i18n="bmi_over">Надлишок</span>
+ <span data-i18n="bmi_obese" style="text-align:right;">Ожиріння</span>
+ </div>
+ <div class="bmi-target-row">
+ <div>
+ <div style="font-size:15px;font-weight:700;" data-i18n="target_weight_lbl">Цільова вага</div>
+ <div style="font-size:12px;color:var(--muted);" id="bmiTargetCat">—</div>
+ </div>
+ <div style="font-size:15px;font-weight:800;" id="bmiTargetVal">—</div>
+ </div>
  </div>
  <div class="card">
  <div class="card-head"><span class="card-title" data-i18n="my_metrics">Мої дані та заміри</span></div>
@@ -1069,6 +1154,12 @@
  recipes_my: "📖 Рецепти та Мої страви", recipes_sub: "Швидке додавання в раціон",
  nav_diary: "Щоденник", nav_db: "Рецепти", nav_stats: "Статистика", nav_menu: "Меню",
  done: "Виконано!", advice_title: "🥗 Порада нутриціолога:",
+ water_from_food: "вода з їжі", goal_title: "Ціль", goal_left: "Залишилося",
+ goal_done: "Ціль досягнуто!", start_lbl: "Старт", passed_lbl: "Пройдено",
+ target_lbl: "Мета", bmi_title: "Індекс маси тіла", height_lbl: "зріст",
+ target_weight_lbl: "Цільова вага", edit_goal_lbl: "Змінити мету / зріст",
+ bmi_under: "Дефіцит", bmi_norm: "Норма", bmi_over: "Надлишок", bmi_obese: "Ожиріння",
+ bmi_obese_1: "Ожиріння I ст.", bmi_obese_2: "Ожиріння II ст.", bmi_obese_3: "Ожиріння III ст.",
  cal_ok: "Норма", cal_low: "Недобір", cal_over: "Перебір",
  health_impact: "🩺 Вплив на здоров'я", practical_tips: "💡 Практичні поради", positive_impact: "❤️ Позитивний вплив для здоров'я"
  },
@@ -1101,6 +1192,12 @@
  recipes_my: "📖 Recipes & My dishes", recipes_sub: "Quick add to diary",
  nav_diary: "Diary", nav_db: "Recipes", nav_stats: "Stats", nav_menu: "Menu",
  done: "Done!", advice_title: "🥗 Nutritionist tip:",
+ water_from_food: "water from food", goal_title: "Goal", goal_left: "Remaining",
+ goal_done: "Goal reached!", start_lbl: "Start", passed_lbl: "Completed",
+ target_lbl: "Target", bmi_title: "Body Mass Index", height_lbl: "height",
+ target_weight_lbl: "Target weight", edit_goal_lbl: "Edit goal / height",
+ bmi_under: "Underweight", bmi_norm: "Normal", bmi_over: "Overweight", bmi_obese: "Obesity",
+ bmi_obese_1: "Obesity I", bmi_obese_2: "Obesity II", bmi_obese_3: "Obesity III",
  cal_ok: "On track", cal_low: "Under", cal_over: "Over",
  health_impact: "🩺 Health impact", practical_tips: "💡 Practical tips", positive_impact: "❤️ Positive health effects"
  },
@@ -1133,6 +1230,12 @@
  recipes_my: "📖 Przepisy i Moje dania", recipes_sub: "Szybkie dodawanie do diety",
  nav_diary: "Dziennik", nav_db: "Przepisy", nav_stats: "Statystyki", nav_menu: "Menu",
  done: "Gotowe!", advice_title: "🥗 Porada dietetyka:",
+ water_from_food: "woda z jedzenia", goal_title: "Cel", goal_left: "Zostało",
+ goal_done: "Cel osiągnięty!", start_lbl: "Start", passed_lbl: "Ukończono",
+ target_lbl: "Cel", bmi_title: "Wskaźnik BMI", height_lbl: "wzrost",
+ target_weight_lbl: "Waga docelowa", edit_goal_lbl: "Zmień cel / wzrost",
+ bmi_under: "Niedowaga", bmi_norm: "Norma", bmi_over: "Nadwaga", bmi_obese: "Otyłość",
+ bmi_obese_1: "Otyłość I st.", bmi_obese_2: "Otyłość II st.", bmi_obese_3: "Otyłość III st.",
  cal_ok: "W normie", cal_low: "Niedobór", cal_over: "Nadwyżka",
  health_impact: "🩺 Wpływ na zdrowie", practical_tips: "💡 Praktyczne wskazówki", positive_impact: "❤️ Pozytywny wpływ na zdrowie"
  }
@@ -1523,7 +1626,7 @@
  const wNote = document.getElementById("waterFoodNote");
  if (foodWaterMl > 0) {
  wNote.style.display = "block";
- wNote.textContent = `💧 +${foodWaterMl.toLocaleString("uk-UA")} ${tStr("ml")}`;
+ wNote.textContent = `💧 +${foodWaterMl.toLocaleString("uk-UA")} ${tStr("ml")} — ${tStr("water_from_food")}`;
  } else { wNote.style.display = "none"; }
 
  // Activity & Weight
@@ -1917,12 +2020,74 @@
  if (last.chest) document.getElementById("b-chest").textContent = `${last.chest} см`;
  }
  renderWeightChart(items.filter(x => x.weight != null));
+ renderGoalAndBmi(items.filter(x => x.weight != null));
+ }
+
+ function getBmiCategory(bmi) {
+ if (bmi < 18.5) return { label: tStr("bmi_under"), bg: "#e0f2fe", color: "#0369a1" };
+ if (bmi < 25) return { label: tStr("bmi_norm"), bg: "#dcfce7", color: "#15803d" };
+ if (bmi < 30) return { label: tStr("bmi_over"), bg: "#fef3c7", color: "#b45309" };
+ if (bmi < 35) return { label: tStr("bmi_obese_1"), bg: "#ffedd5", color: "#c2410c" };
+ if (bmi < 40) return { label: tStr("bmi_obese_2"), bg: "#fee2e2", color: "#b91c1c" };
+ return { label: tStr("bmi_obese_3"), bg: "#fecaca", color: "#991b1b" };
+ }
+ function bmiToPercent(bmi) {
+ if (bmi <= 18.5) return Math.max(2, ((bmi - 14) / (18.5 - 14)) * 16);
+ if (bmi <= 25) return 16 + ((bmi - 18.5) / (25 - 18.5)) * 24;
+ if (bmi <= 30) return 40 + ((bmi - 25) / (30 - 25)) * 20;
+ return Math.min(98, 60 + ((bmi - 30) / (45 - 30)) * 40);
+ }
+ function renderGoalAndBmi(weightPts) {
+ const u = dayData?.user || {};
+ const curW = weightPts.length ? Number(weightPts[weightPts.length - 1].weight) : (Number(document.getElementById("m-weight").value) || Number(u.weight) || 0);
+ const startW = Number(localStorage.getItem("calolaba_start_weight")) || (weightPts.length ? Number(weightPts[0].weight) : curW);
+ const targetW = Number(localStorage.getItem("calolaba_target_weight")) || Number(u.target_weight) || 95.0;
+ const heightCm = Number(localStorage.getItem("calolaba_height_cm")) || Number(u.height) || 180;
+
+ if (curW > 0) {
+ const diff = curW - targetW;
+ const remEl = document.getElementById("goalRemainingBig");
+ remEl.textContent = diff > 0.05
+ ? `${tStr("goal_left")} ${Math.abs(diff).toFixed(1).replace('.', ',')} ${tStr("kg")}`
+ : (diff < -0.05 ? `${tStr("goal_left")} ${Math.abs(diff).toFixed(1).replace('.', ',')} ${tStr("kg")}` : tStr("goal_done"));
+ const totalDelta = Math.abs(startW - targetW);
+ const doneDelta = startW > targetW ? (startW - curW) : (curW - startW);
+ const pct = totalDelta > 0.01 ? Math.max(0, Math.min(100, Math.round((doneDelta / totalDelta) * 100))) : 100;
+ document.getElementById("goalBarFill").style.width = `${pct}%`;
+ document.getElementById("goalStartLbl").textContent = `${tStr("start_lbl")} ${startW.toFixed(1).replace('.', ',')} ${tStr("kg")}`;
+ document.getElementById("goalPctLbl").textContent = `${tStr("passed_lbl")} ${pct} %`;
+ document.getElementById("goalTargetLbl").textContent = `${tStr("target_lbl")} ${targetW.toFixed(1).replace('.', ',')} ${tStr("kg")}`;
+
+ const hM = heightCm / 100;
+ const bmi = curW / (hM * hM);
+ const cat = getBmiCategory(bmi);
+ document.getElementById("bmiHeightLbl").textContent = `${tStr("height_lbl")} ${heightCm} см`;
+ document.getElementById("bmiValBig").textContent = bmi.toFixed(1).replace('.', ',');
+ const badge = document.getElementById("bmiBadge");
+ badge.textContent = cat.label; badge.style.background = cat.bg; badge.style.color = cat.color;
+ const marker = document.getElementById("bmiMarker");
+ marker.style.display = "block"; marker.style.left = `${bmiToPercent(bmi)}%`;
+
+ const targetBmi = targetW / (hM * hM);
+ const tCat = getBmiCategory(targetBmi);
+ document.getElementById("bmiTargetCat").textContent = tCat.label;
+ document.getElementById("bmiTargetVal").textContent = `${targetW.toFixed(1).replace('.', ',')} ${tStr("kg")} · ІМТ ${targetBmi.toFixed(1).replace('.', ',')}`;
+ }
+ }
+ function editWeightGoal() {
+ const curTarget = localStorage.getItem("calolaba_target_weight") || dayData?.user?.target_weight || "95";
+ const curHeight = localStorage.getItem("calolaba_height_cm") || dayData?.user?.height || "180";
+ const newTarget = prompt("Бажана вага (кг):", curTarget);
+ if (newTarget !== null && !isNaN(parseFloat(newTarget))) localStorage.setItem("calolaba_target_weight", parseFloat(newTarget));
+ const newHeight = prompt("Твій зріст (см):", curHeight);
+ if (newHeight !== null && !isNaN(parseFloat(newHeight))) localStorage.setItem("calolaba_height_cm", parseFloat(newHeight));
+ loadMetrics();
  }
  async function saveMetrics() {
  const payload = { user_id: userId, log_date: dp.value };
  ["weight","chest","waist","hips","fat_pct","neck","belly","visceral_fat","muscle_pct","water_pct","thigh","calf","arm"].forEach(k => { const v = document.getElementById(`m-${k}`).value; if (v !== "") payload[k] = Number(v); });
  const res = await fetch("/api/metrics", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
- const data = await res.json(); renderWeightChart((data.items || []).filter(x => x.weight != null)); alert("Збережено!"); loadDay();
+ const data = await res.json(); const wItems = (data.items || []).filter(x => x.weight != null); renderWeightChart(wItems); renderGoalAndBmi(wItems); alert("Збережено!"); loadDay();
  }
  function renderWeightChart(pts) {
  const svg = document.getElementById("weightChart"), empty = document.getElementById("weightEmpty");
