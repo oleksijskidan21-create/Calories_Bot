@@ -2454,18 +2454,20 @@
        }
      } catch (_) {}
    }
-   const goal = Number(dayData?.user?.daily_kcal_goal || 2150);
+   const baseGoal = Number(dayData?.user?.daily_kcal_goal || 2150);
+   const activeActKcal = Number(dayData?.totals?.activity_kcal || 0);
    const dows = currentLang === "en" ? ["Su","Mo","Tu","We","Th","Fr","Sa"] : (currentLang === "pl" ? ["Nd","Pn","Wt","Śr","Cz","Pt","Sb"] : ["Нд","Пн","Вт","Ср","Чт","Пт","Сб"]);
    let html = "";
    for (let offset = -10; offset <= 4; offset++) {
      const d = new Date(center);
      d.setDate(center.getDate() + offset);
      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-     const kcal = dayStripMap[iso];
+     const kcal = iso === dp.value ? Number(dayData?.totals?.kcal ?? dayStripMap[iso] ?? 0) : Number(dayStripMap[iso] || 0);
+     const dayGoal = iso === dp.value ? (baseGoal + activeActKcal) : baseGoal;
      let statusCls = "";
-     if (kcal !== undefined && kcal > 0) {
-       if (kcal > goal * 1.05) statusCls = "status-red";
-       else if (kcal < goal * 0.90) statusCls = "status-yellow";
+     if (kcal > 0) {
+       if (kcal > dayGoal * 1.05) statusCls = "status-red";
+       else if (kcal < dayGoal * 0.85) statusCls = "status-yellow";
        else statusCls = "status-green";
      }
      const selCls = iso === dp.value ? "selected" : "";
@@ -2513,16 +2515,26 @@
 
  async function deleteActivity(id, kcal) {
    if (!confirm("Видалити це тренування?")) return;
+   let deleted = false;
+   let lastStatus = "";
    try {
-     await fetch(`/api/activity/${id}`, { method: "DELETE" });
-   } catch (_) {
+     const r1 = await fetch(`/api/activity/${id}?user_id=${userId}`, { method: "DELETE" });
+     if (r1.ok) deleted = true;
+     else lastStatus = `DELETE ${r1.status}`;
+   } catch (e) { lastStatus = e.message; }
+   if (!deleted) {
      try {
-       await fetch("/api/activity/delete", {
+       const r2 = await fetch("/api/activity/delete", {
          method: "POST",
          headers: { "Content-Type": "application/json" },
-         body: JSON.stringify({ user_id: userId, log_date: dp.value, activity_id: id })
+         body: JSON.stringify({ user_id: userId, log_date: dp.value, activity_id: id, id })
        });
-     } catch (_) {}
+       if (r2.ok) deleted = true;
+       else lastStatus += ` | POST ${r2.status}`;
+     } catch (e) { lastStatus += ` | ${e.message}`; }
+   }
+   if (!deleted) {
+     alert(`Сервер поки не підтримує видалення тренувань (${lastStatus}). Додайте DELETE /api/activity/{id} або POST /api/activity/delete на бекенді.`);
    }
    loadDay();
  }
