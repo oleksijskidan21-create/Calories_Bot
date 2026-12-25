@@ -2258,6 +2258,37 @@
  openModal("infoModal");
  }
 
+ 
+// ---- Swipe between days (Diary page) ----
+(function initDaySwipe() {
+  const page = document.getElementById("page-diary");
+  if (!page) return;
+  let startX = 0, startY = 0, tracking = false;
+
+  page.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) return;
+    if (document.querySelector(".modal-bg.open")) return;
+    const tag = (e.target.tagName || "").toLowerCase();
+    if (["input", "select", "textarea", "button"].includes(tag)) return;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    tracking = true;
+  }, { passive: true });
+
+  page.addEventListener("touchend", (e) => {
+    if (!tracking) return;
+    tracking = false;
+    const dx = e.changedTouches[0].clientX - startX;
+    const dy = e.changedTouches[0].clientY - startY;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    const cur = new Date(dp.value + "T00:00:00");
+    cur.setDate(cur.getDate() + (dx < 0 ? 1 : -1));
+    dp.value = cur.toISOString().slice(0, 10);
+    if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
+    loadDay();
+  }, { passive: true });
+})();
+
  applyLanguage();
  loadDay();
  </script>
