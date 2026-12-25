@@ -1381,221 +1381,6 @@
  currentLang = lang;
  localStorage.setItem("calolaba_lang", lang);
 
- // ---- Horizontal Day Strip (Calendar Ribbon) ----
- let dayStripCacheMonth = "";
- let dayStripMap = {};
- async function renderDayStrip() {
-   const strip = document.getElementById("dayStrip");
-   if (!strip) return;
-   const [yy, mm, dd] = dp.value.split("-").map(Number);
-   const center = new Date(yy, mm - 1, dd);
-   const monthKey = `${yy}-${String(mm).padStart(2, "0")}`;
-   if (dayStripCacheMonth !== monthKey) {
-     try {
-       const res = await fetch(`/api/calendar?user_id=${userId}&month=${monthKey}`);
-       if (res.ok) {
-         const json = await res.json();
-         dayStripMap = json.days || {};
-         dayStripCacheMonth = monthKey;
-       }
-     } catch (_) {}
-   }
-   const goal = Number(dayData?.user?.daily_kcal_goal || 2150);
-   const dows = currentLang === "en" ? ["Su","Mo","Tu","We","Th","Fr","Sa"] : (currentLang === "pl" ? ["Nd","Pn","Wt","Śr","Cz","Pt","Sb"] : ["Нд","Пн","Вт","Ср","Чт","Пт","Сб"]);
-   let html = "";
-   for (let offset = -10; offset <= 4; offset++) {
-     const d = new Date(center);
-     d.setDate(center.getDate() + offset);
-     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-     const kcal = dayStripMap[iso];
-     let statusCls = "";
-     if (kcal !== undefined && kcal > 0) {
-       if (kcal > goal * 1.05) statusCls = "status-red";
-       else if (kcal < goal * 0.90) statusCls = "status-yellow";
-       else statusCls = "status-green";
-     }
-     const selCls = iso === dp.value ? "selected" : "";
-     html += `<div class="ds-item ${selCls}" data-iso="${iso}" onclick="selectStripDate('${iso}')">
-       <div class="ds-dow">${dows[d.getDay()]}</div>
-       <div class="ds-circle ${statusCls}">${d.getDate()}</div>
-     </div>`;
-   }
-   strip.innerHTML = html;
-   const selEl = strip.querySelector(".ds-item.selected");
-   if (selEl) {
-     strip.scrollLeft = selEl.offsetLeft - strip.clientWidth / 2 + selEl.clientWidth / 2;
-   }
- }
- function selectStripDate(iso) {
-   dp.value = iso;
-   if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
-   updateDateHeader();
-   loadDay();
- }
-
- // ---- Activity List, Delete & AI Analyzer ----
- function renderActivityList() {
-   const box = document.getElementById("activityListBox");
-   if (!box || !dayData) return;
-   const items = dayData.activities || dayData.workouts || [];
-   if (!items.length) {
-     box.innerHTML = "";
-     return;
-   }
-   box.innerHTML = items.map((a, idx) => {
-     const id = a.id != null ? a.id : idx;
-     const title = a.title || a.name || "Тренування";
-     const mins = a.minutes || 0;
-     const kcal = Math.round(Number(a.kcal_burned || a.kcal || 0));
-     return `<div class="act-item">
-       <div class="act-info">
-         <span class="act-name">🏃 ${title}</span>
-         <span class="act-meta">${mins} хв · +${kcal} ккал</span>
-       </div>
-       <button class="act-del-btn" onclick="deleteActivity(${id}, ${kcal})">🗑 Видалити</button>
-     </div>`;
-   }).join("");
- }
-
- async function deleteActivity(id, kcal) {
-   if (!confirm("Видалити це тренування?")) return;
-   try {
-     await fetch(`/api/activity/${id}`, { method: "DELETE" });
-   } catch (_) {
-     try {
-       await fetch("/api/activity/delete", {
-         method: "POST",
-         headers: { "Content-Type": "application/json" },
-         body: JSON.stringify({ user_id: userId, log_date: dp.value, activity_id: id })
-       });
-     } catch (_) {}
-   }
-   loadDay();
- }
-
- async function analyzeWorkoutWithAI() {
-   const title = (document.getElementById("actTitle").value || "").trim() || "Тренування";
-   const minutes = Math.max(1, Number(document.getElementById("actMin").value || 30));
-   const weight = Number(dayData?.user?.weight || 75);
-   const btn = document.getElementById("aiActBtn");
-   btn.disabled = true;
-   const prevTxt = btn.textContent;
-   btn.textContent = "⏳ AI аналізує...";
-   try {
-     const res = await fetch("/api/activity/ai-estimate", {
-       method: "POST",
-       headers: { "Content-Type": "application/json" },
-       body: JSON.stringify({ user_id: userId, title, minutes, weight })
-     });
-     if (res.ok) {
-       const data = await res.json();
-       if (data.kcal_burned != null) {
-         document.getElementById("actKcal").value = Math.round(Number(data.kcal_burned));
-         btn.textContent = prevTxt;
-         btn.disabled = false;
-         return;
-       }
-     }
-   } catch (_) {}
-
-   // Smart local MET fallback so AI button always gives a realistic estimate
-   const s = title.toLowerCase();
-   let met = 5.0;
-   if (/ходьб|прогул|walk/.test(s)) met = 3.5;
-   else if (/біг|run|спринт/.test(s)) met = 9.0;
-   else if (/гантел|силов|зал|штан|gym|тренування/.test(s)) met = 6.0;
-   else if (/велос|bike|ровер/.test(s)) met = 7.5;
-   else if (/плав|swim/.test(s)) met = 8.0;
-   else if (/йог|розтяж|stretch|pilates/.test(s)) met = 2.8;
-   else if (/футбол|баскет|теніс|волейбол/.test(s)) met = 7.0;
-   const kcalEst = Math.round(met * weight * (minutes / 60));
-   document.getElementById("actKcal").value = kcalEst;
-   btn.textContent = prevTxt;
-   btn.disabled = false;
- }
-
- // ---- Period Analysis Modal ----
- function openPeriodAnalysisModal() {
-   const end = new Date();
-   const start = new Date();
-   start.setDate(end.getDate() - 25);
-   const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-   const paStart = document.getElementById("paStart");
-   const paEnd = document.getElementById("paEnd");
-   if (!paStart.value) paStart.value = fmt(start);
-   if (!paEnd.value) paEnd.value = fmt(end);
-   openModal("periodAnalysisModal");
-   runPeriodAnalysis();
- }
-
- async function runPeriodAnalysis() {
-   const startStr = document.getElementById("paStart").value;
-   const endStr = document.getElementById("paEnd").value;
-   const box = document.getElementById("paResult");
-   if (!startStr || !endStr || startStr > endStr) {
-     box.innerHTML = `<div style="color:var(--red);padding:10px 0;">Вибери коректний період.</div>`;
-     return;
-   }
-   box.innerHTML = `<div style="color:var(--muted);padding:12px 0;text-align:center;">⏳ Аналізую дні з ${startStr} по ${endStr}...</div>`;
-   const sDate = new Date(startStr + "T00:00:00");
-   const eDate = new Date(endStr + "T00:00:00");
-   const dates = [];
-   for (let d = new Date(sDate); d <= eDate; d.setDate(d.getDate() + 1)) {
-     dates.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
-     if (dates.length >= 62) break;
-   }
-   let sumKcal = 0, sumP = 0, sumC = 0, sumF = 0, sumFib = 0, sumSug = 0, sumSalt = 0, sumWater = 0, sumAct = 0, activeDays = 0;
-   const fetches = dates.map(dt => fetch(`/api/day?user_id=${userId}&log_date=${dt}`).then(r => r.ok ? r.json() : null).catch(() => null));
-   const results = await Promise.all(fetches);
-   results.forEach(d => {
-     if (!d || !d.totals) return;
-     const k = Number(d.totals.kcal || 0);
-     const w = Number(d.totals.water_ml || 0);
-     const a = Number(d.totals.activity_kcal || 0);
-     if (k > 0 || w > 0 || a > 0) {
-       activeDays++;
-       sumKcal += k;
-       sumP += Number(d.totals.protein || 0);
-       sumC += Number(d.totals.carbs || 0);
-       sumF += Number(d.totals.fat || 0);
-       sumFib += Number(d.totals.fiber || 0);
-       sumSug += Number(d.totals.sugar || 0);
-       sumSalt += Number(d.totals.salt || 0);
-       sumWater += w;
-       sumAct += a;
-     }
-   });
-   if (!activeDays) {
-     box.innerHTML = `<div style="color:var(--muted);padding:12px 0;text-align:center;">За цей період немає записів.</div>`;
-     return;
-   }
-   const avgKcal = Math.round(sumKcal / activeDays);
-   const avgP = sumP / activeDays;
-   const avgC = sumC / activeDays;
-   const avgF = sumF / activeDays;
-   const avgFib = sumFib / activeDays;
-   const avgSug = sumSug / activeDays;
-   const avgSalt = sumSalt / activeDays;
-   const avgWater = Math.round(sumWater / activeDays);
-   const avgAct = Math.round(sumAct / activeDays);
-   const m = estimateMicros(avgKcal, avgP, avgC, avgF, avgFib, avgSug, avgSalt, 1000);
-
-   box.innerHTML = `
-     <div style="font-size:12px;color:var(--muted);margin-bottom:6px;text-align:center;">
-       Враховано днів із записами: <b>${activeDays}</b> із ${dates.length}
-     </div>
-     <div class="analysis-summary-grid">
-       <div class="as-box"><div class="as-val">${avgKcal.toLocaleString("uk-UA")}</div><div class="as-lbl">Середні ккал/день</div></div>
-       <div class="as-box"><div class="as-val">${avgWater.toLocaleString("uk-UA")} мл</div><div class="as-lbl">Середня вода/день</div></div>
-       <div class="as-box"><div class="as-val">${avgAct}</div><div class="as-lbl">Активність (ккал/день)</div></div>
-       <div class="as-box"><div class="as-val">${avgFib.toFixed(1)} г</div><div class="as-lbl">Клітковина/день</div></div>
-     </div>
-     ${renderMacroDonutHtml(avgKcal, avgP, avgC, avgF)}
-     <div class="nut-row"><span class="nut-row-left">Цукор (середньо)</span><span class="nut-row-right">${avgSug.toFixed(1)} г</span></div>
-     <div class="nut-row"><span class="nut-row-left">Сіль (середньо)</span><span class="nut-row-right">${avgSalt.toFixed(2)} г</span></div>
-     ${renderMicrosHtml(m)}
-   `;
- }
 
  applyLanguage();
  }
@@ -2649,6 +2434,223 @@
     onEnd(e.clientX, e.clientY);
   });
 })();
+
+ // ---- Horizontal Day Strip (Calendar Ribbon) ----
+ let dayStripCacheMonth = "";
+ let dayStripMap = {};
+ async function renderDayStrip() {
+   const strip = document.getElementById("dayStrip");
+   if (!strip) return;
+   const [yy, mm, dd] = dp.value.split("-").map(Number);
+   const center = new Date(yy, mm - 1, dd);
+   const monthKey = `${yy}-${String(mm).padStart(2, "0")}`;
+   if (dayStripCacheMonth !== monthKey) {
+     try {
+       const res = await fetch(`/api/calendar?user_id=${userId}&month=${monthKey}`);
+       if (res.ok) {
+         const json = await res.json();
+         dayStripMap = json.days || {};
+         dayStripCacheMonth = monthKey;
+       }
+     } catch (_) {}
+   }
+   const goal = Number(dayData?.user?.daily_kcal_goal || 2150);
+   const dows = currentLang === "en" ? ["Su","Mo","Tu","We","Th","Fr","Sa"] : (currentLang === "pl" ? ["Nd","Pn","Wt","Śr","Cz","Pt","Sb"] : ["Нд","Пн","Вт","Ср","Чт","Пт","Сб"]);
+   let html = "";
+   for (let offset = -10; offset <= 4; offset++) {
+     const d = new Date(center);
+     d.setDate(center.getDate() + offset);
+     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+     const kcal = dayStripMap[iso];
+     let statusCls = "";
+     if (kcal !== undefined && kcal > 0) {
+       if (kcal > goal * 1.05) statusCls = "status-red";
+       else if (kcal < goal * 0.90) statusCls = "status-yellow";
+       else statusCls = "status-green";
+     }
+     const selCls = iso === dp.value ? "selected" : "";
+     html += `<div class="ds-item ${selCls}" data-iso="${iso}" onclick="selectStripDate('${iso}')">
+       <div class="ds-dow">${dows[d.getDay()]}</div>
+       <div class="ds-circle ${statusCls}">${d.getDate()}</div>
+     </div>`;
+   }
+   strip.innerHTML = html;
+   const selEl = strip.querySelector(".ds-item.selected");
+   if (selEl) {
+     strip.scrollLeft = selEl.offsetLeft - strip.clientWidth / 2 + selEl.clientWidth / 2;
+   }
+ }
+ function selectStripDate(iso) {
+   dp.value = iso;
+   if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
+   updateDateHeader();
+   loadDay();
+ }
+
+ // ---- Activity List, Delete & AI Analyzer ----
+ function renderActivityList() {
+   const box = document.getElementById("activityListBox");
+   if (!box || !dayData) return;
+   const items = dayData.activities || dayData.workouts || [];
+   if (!items.length) {
+     box.innerHTML = "";
+     return;
+   }
+   box.innerHTML = items.map((a, idx) => {
+     const id = a.id != null ? a.id : idx;
+     const title = a.title || a.name || "Тренування";
+     const mins = a.minutes || 0;
+     const kcal = Math.round(Number(a.kcal_burned || a.kcal || 0));
+     return `<div class="act-item">
+       <div class="act-info">
+         <span class="act-name">🏃 ${title}</span>
+         <span class="act-meta">${mins} хв · +${kcal} ккал</span>
+       </div>
+       <button class="act-del-btn" onclick="deleteActivity(${id}, ${kcal})">🗑 Видалити</button>
+     </div>`;
+   }).join("");
+ }
+
+ async function deleteActivity(id, kcal) {
+   if (!confirm("Видалити це тренування?")) return;
+   try {
+     await fetch(`/api/activity/${id}`, { method: "DELETE" });
+   } catch (_) {
+     try {
+       await fetch("/api/activity/delete", {
+         method: "POST",
+         headers: { "Content-Type": "application/json" },
+         body: JSON.stringify({ user_id: userId, log_date: dp.value, activity_id: id })
+       });
+     } catch (_) {}
+   }
+   loadDay();
+ }
+
+ async function analyzeWorkoutWithAI() {
+   const title = (document.getElementById("actTitle").value || "").trim() || "Тренування";
+   const minutes = Math.max(1, Number(document.getElementById("actMin").value || 30));
+   const weight = Number(dayData?.user?.weight || 75);
+   const btn = document.getElementById("aiActBtn");
+   btn.disabled = true;
+   const prevTxt = btn.textContent;
+   btn.textContent = "⏳ AI аналізує...";
+   try {
+     const res = await fetch("/api/activity/ai-estimate", {
+       method: "POST",
+       headers: { "Content-Type": "application/json" },
+       body: JSON.stringify({ user_id: userId, title, minutes, weight })
+     });
+     if (res.ok) {
+       const data = await res.json();
+       if (data.kcal_burned != null) {
+         document.getElementById("actKcal").value = Math.round(Number(data.kcal_burned));
+         btn.textContent = prevTxt;
+         btn.disabled = false;
+         return;
+       }
+     }
+   } catch (_) {}
+
+   // Smart local MET fallback so AI button always gives a realistic estimate
+   const s = title.toLowerCase();
+   let met = 5.0;
+   if (/ходьб|прогул|walk/.test(s)) met = 3.5;
+   else if (/біг|run|спринт/.test(s)) met = 9.0;
+   else if (/гантел|силов|зал|штан|gym|тренування/.test(s)) met = 6.0;
+   else if (/велос|bike|ровер/.test(s)) met = 7.5;
+   else if (/плав|swim/.test(s)) met = 8.0;
+   else if (/йог|розтяж|stretch|pilates/.test(s)) met = 2.8;
+   else if (/футбол|баскет|теніс|волейбол/.test(s)) met = 7.0;
+   const kcalEst = Math.round(met * weight * (minutes / 60));
+   document.getElementById("actKcal").value = kcalEst;
+   btn.textContent = prevTxt;
+   btn.disabled = false;
+ }
+
+ // ---- Period Analysis Modal ----
+ function openPeriodAnalysisModal() {
+   const end = new Date();
+   const start = new Date();
+   start.setDate(end.getDate() - 25);
+   const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+   const paStart = document.getElementById("paStart");
+   const paEnd = document.getElementById("paEnd");
+   if (!paStart.value) paStart.value = fmt(start);
+   if (!paEnd.value) paEnd.value = fmt(end);
+   openModal("periodAnalysisModal");
+   runPeriodAnalysis();
+ }
+
+ async function runPeriodAnalysis() {
+   const startStr = document.getElementById("paStart").value;
+   const endStr = document.getElementById("paEnd").value;
+   const box = document.getElementById("paResult");
+   if (!startStr || !endStr || startStr > endStr) {
+     box.innerHTML = `<div style="color:var(--red);padding:10px 0;">Вибери коректний період.</div>`;
+     return;
+   }
+   box.innerHTML = `<div style="color:var(--muted);padding:12px 0;text-align:center;">⏳ Аналізую дні з ${startStr} по ${endStr}...</div>`;
+   const sDate = new Date(startStr + "T00:00:00");
+   const eDate = new Date(endStr + "T00:00:00");
+   const dates = [];
+   for (let d = new Date(sDate); d <= eDate; d.setDate(d.getDate() + 1)) {
+     dates.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+     if (dates.length >= 62) break;
+   }
+   let sumKcal = 0, sumP = 0, sumC = 0, sumF = 0, sumFib = 0, sumSug = 0, sumSalt = 0, sumWater = 0, sumAct = 0, activeDays = 0;
+   const fetches = dates.map(dt => fetch(`/api/day?user_id=${userId}&log_date=${dt}`).then(r => r.ok ? r.json() : null).catch(() => null));
+   const results = await Promise.all(fetches);
+   results.forEach(d => {
+     if (!d || !d.totals) return;
+     const k = Number(d.totals.kcal || 0);
+     const w = Number(d.totals.water_ml || 0);
+     const a = Number(d.totals.activity_kcal || 0);
+     if (k > 0 || w > 0 || a > 0) {
+       activeDays++;
+       sumKcal += k;
+       sumP += Number(d.totals.protein || 0);
+       sumC += Number(d.totals.carbs || 0);
+       sumF += Number(d.totals.fat || 0);
+       sumFib += Number(d.totals.fiber || 0);
+       sumSug += Number(d.totals.sugar || 0);
+       sumSalt += Number(d.totals.salt || 0);
+       sumWater += w;
+       sumAct += a;
+     }
+   });
+   if (!activeDays) {
+     box.innerHTML = `<div style="color:var(--muted);padding:12px 0;text-align:center;">За цей період немає записів.</div>`;
+     return;
+   }
+   const avgKcal = Math.round(sumKcal / activeDays);
+   const avgP = sumP / activeDays;
+   const avgC = sumC / activeDays;
+   const avgF = sumF / activeDays;
+   const avgFib = sumFib / activeDays;
+   const avgSug = sumSug / activeDays;
+   const avgSalt = sumSalt / activeDays;
+   const avgWater = Math.round(sumWater / activeDays);
+   const avgAct = Math.round(sumAct / activeDays);
+   const m = estimateMicros(avgKcal, avgP, avgC, avgF, avgFib, avgSug, avgSalt, 1000);
+
+   box.innerHTML = `
+     <div style="font-size:12px;color:var(--muted);margin-bottom:6px;text-align:center;">
+       Враховано днів із записами: <b>${activeDays}</b> із ${dates.length}
+     </div>
+     <div class="analysis-summary-grid">
+       <div class="as-box"><div class="as-val">${avgKcal.toLocaleString("uk-UA")}</div><div class="as-lbl">Середні ккал/день</div></div>
+       <div class="as-box"><div class="as-val">${avgWater.toLocaleString("uk-UA")} мл</div><div class="as-lbl">Середня вода/день</div></div>
+       <div class="as-box"><div class="as-val">${avgAct}</div><div class="as-lbl">Активність (ккал/день)</div></div>
+       <div class="as-box"><div class="as-val">${avgFib.toFixed(1)} г</div><div class="as-lbl">Клітковина/день</div></div>
+     </div>
+     ${renderMacroDonutHtml(avgKcal, avgP, avgC, avgF)}
+     <div class="nut-row"><span class="nut-row-left">Цукор (середньо)</span><span class="nut-row-right">${avgSug.toFixed(1)} г</span></div>
+     <div class="nut-row"><span class="nut-row-left">Сіль (середньо)</span><span class="nut-row-right">${avgSalt.toFixed(2)} г</span></div>
+     ${renderMicrosHtml(m)}
+   `;
+ }
+
 
  applyLanguage();
  loadDay();
