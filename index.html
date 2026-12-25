@@ -2259,34 +2259,59 @@
  }
 
  
-// ---- Swipe between days (Diary page) ----
+// ---- Swipe between days (Diary page) - Pointer + Touch fix ----
 (function initDaySwipe() {
   const page = document.getElementById("page-diary");
   if (!page) return;
+  page.style.touchAction = "pan-y";
+
   let startX = 0, startY = 0, tracking = false;
+
+  function onStart(x, y, target) {
+    if (document.querySelector(".modal-bg.open")) return;
+    const tag = (target?.tagName || "").toLowerCase();
+    if (["input", "select", "textarea", "button"].includes(tag)) return;
+    startX = x;
+    startY = y;
+    tracking = true;
+  }
+
+  function onEnd(x, y) {
+    if (!tracking) return;
+    tracking = false;
+    const dx = x - startX;
+    const dy = y - startY;
+    if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+
+    const [yy, mm, dd] = dp.value.split("-").map(Number);
+    const cur = new Date(yy, mm - 1, dd);
+    cur.setDate(cur.getDate() + (dx < 0 ? 1 : -1));
+
+    dp.value = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, "0")}-${String(cur.getDate()).padStart(2, "0")}`;
+    if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
+    updateDateHeader();
+    loadDay();
+  }
 
   page.addEventListener("touchstart", (e) => {
     if (e.touches.length !== 1) return;
-    if (document.querySelector(".modal-bg.open")) return;
-    const tag = (e.target.tagName || "").toLowerCase();
-    if (["input", "select", "textarea", "button"].includes(tag)) return;
-    startX = e.touches[0].clientX;
-    startY = e.touches[0].clientY;
-    tracking = true;
+    onStart(e.touches[0].clientX, e.touches[0].clientY, e.target);
   }, { passive: true });
 
   page.addEventListener("touchend", (e) => {
-    if (!tracking) return;
-    tracking = false;
-    const dx = e.changedTouches[0].clientX - startX;
-    const dy = e.changedTouches[0].clientY - startY;
-    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
-    const cur = new Date(dp.value + "T00:00:00");
-    cur.setDate(cur.getDate() + (dx < 0 ? 1 : -1));
-    dp.value = cur.toISOString().slice(0, 10);
-    if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
-    loadDay();
+    if (!e.changedTouches.length) return;
+    onEnd(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
   }, { passive: true });
+
+  page.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "touch") return;
+    onStart(e.clientX, e.clientY, e.target);
+  });
+
+  page.addEventListener("pointerup", (e) => {
+    if (e.pointerType === "touch") return;
+    onEnd(e.clientX, e.clientY);
+  });
 })();
 
  applyLanguage();
