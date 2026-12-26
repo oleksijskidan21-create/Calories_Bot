@@ -1419,9 +1419,7 @@
 
  function getEntryThumbHtml(it, mealKey) {
  const entryPhoto = it.photo_url || it.photo_data || (it.id != null ? (localStorage.getItem("calolaba_entry_photo_" + it.id) || "") : "");
- const mealPhoto = (dayData?.meal_photos || {})[mealKey] || "";
- const src = entryPhoto || mealPhoto;
- if (src) return `<img src="${src}" alt="" />`;
+ if (entryPhoto) return `<img src="${entryPhoto}" alt="" />`;
  return getFoodEmoji(it.name);
  }
  function triggerEntryPhoto(entryId, mealKey) {
@@ -1935,10 +1933,11 @@
  canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
  const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.72);
  if (!dayData) dayData = {};
- if (!dayData.meal_photos) dayData.meal_photos = {};
- dayData.meal_photos[targetMeal] = compressedDataUrl;
  if (targetEntryId != null) {
  try { localStorage.setItem("calolaba_entry_photo_" + targetEntryId, compressedDataUrl); } catch (_) {}
+ } else {
+ if (!dayData.meal_photos) dayData.meal_photos = {};
+ dayData.meal_photos[targetMeal] = compressedDataUrl;
  }
  renderAll();
  if (document.getElementById("page-meal").classList.contains("active")) renderMealDetail(activeDetailMeal);
