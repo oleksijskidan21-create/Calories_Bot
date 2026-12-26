@@ -5,3 +5,4 @@ asyncpg>=0.29.0
 httpx>=0.25.0
 pydantic>=2.0.0
 python-multipart
+flask
