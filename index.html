@@ -1480,8 +1480,8 @@
  let cls = "";
  let dotColor = "";
  if (kcal !== undefined && kcal > 0) {
- if (kcal > goal * 1.05) { cls = "status-red"; dotColor = "#dc3545"; }
- else if (kcal < goal * 0.90) { cls = "status-yellow"; dotColor = "#e59b00"; }
+ if (kcal > goal * 1.16) { cls = "status-red"; dotColor = "#dc3545"; }
+ else if (kcal < goal * 0.84) { cls = "status-yellow"; dotColor = "#e59b00"; }
  else { cls = "status-green"; dotColor = "#0b875b"; }
  }
  const selCls = iso === dp.value ? "selected" : "";
@@ -1635,29 +1635,68 @@
  const f = Number(totals.fat || 0), fGoal = Number(user.fat_goal || 70);
  const c = Number(totals.carbs || 0), cGoal = Number(user.carbs_goal || 220);
 
- if (eaten > goal) {
- const over = Math.round(eaten - goal);
- if (currentLang === "en") tips.push(`Daily calories exceeded by <b>+${over} kcal</b>.`);
- else if (currentLang === "pl") tips.push(`Dzienna norma kalorii przekroczona o <b>+${over} kcal</b>.`);
- else tips.push(`Добова норма калорій перевищена на <b>+${over} ккал</b>.`);
- }
- if (f > fGoal) {
+ // Deterministic daily variation based on date so advice rotates naturally
+ const daySeed = Number((dp.value || "2026-01-01").slice(-2)) || 1;
+ const pick = (arr) => arr[daySeed % arr.length];
+
+ const overKcal = Math.round(eaten - goal);
+ const overPct = goal > 0 ? Math.round((overKcal / goal) * 100) : 0;
  const overF = Math.round(f - fGoal);
+ const overC = Math.round(c - cGoal);
+ const missP = Math.round(pGoal - p);
+
+ if (eaten > goal * 1.16) {
+ if (currentLang === "en") tips.push(`Calories exceeded by <b>+${overKcal} kcal (+${overPct}%)</b>.`);
+ else if (currentLang === "pl") tips.push(`Kalorie przekroczone o <b>+${overKcal} kcal (+${overPct}%)</b>.`);
+ else tips.push(`Добова норма калорій перевищена на <b>+${overKcal} ккал (+${overPct}%)</b>.`);
+ } else if (eaten > goal) {
+ if (currentLang === "uk") tips.push(`Трохи вище норми (<b>+${overKcal} ккал</b>, це в межах 16%) — не критично, просто тримай баланс.`);
+ }
+
+ if (f > fGoal && p < pGoal * 0.85) {
+ const leanProteinOpts = [
+ "куряче філе, індичку, білки яєць або знежирений сир (творог 0–2%)",
+ "тунець у власному соку, хек/тріску, креветки або грецький йогурт 2%",
+ "протеїновий коктейль на воді, філе минтая, яєчні білки або тофу"
+ ];
+ const chosen = pick(leanProteinOpts);
+ if (currentLang === "en") {
+ tips.push(`Fat is <b>+${overF} g</b> over while protein is short by <b>${missP} g</b> — add lean protein without extra fat: chicken breast, egg whites, tuna in water, or 0–2% cottage cheese.`);
+ } else if (currentLang === "pl") {
+ tips.push(`Tłuszcze +<b>${overF} g</b>, a białka brakuje <b>${missP} g</b> — wybierz chude białko: pierś z kurczaka, białka jaj, tuńczyk w sosie własnym lub chudy twaróg.`);
+ } else {
+ tips.push(`Жири перевищено на <b>+${overF} г</b>, а білка не вистачає ще <b>${missP} г</b> — щоб добрати білок без зайвого жиру, з'їж <b>${chosen}</b>.`);
+ }
+ } else if (f > fGoal) {
+ const fatTips = [
+ `Жири перевищено на <b>+${overF} г</b> — краще утриматися від жирних соусів, горіхів та смаженого до кінця дня.`,
+ `Жири вже <b>+${overF} г</b> понад норму — обери на вечір запечені овочі, легкий салат із лимонним соком або білок без олії.`
+ ];
  if (currentLang === "en") tips.push(`Fat is <b>+${overF} g</b> over — avoid fatty sauces, nuts or fried food for the rest of the day.`);
  else if (currentLang === "pl") tips.push(`Tłuszcze przekroczone o <b>+${overF} g</b> — unikaj tłustych sosów i smażonego do końca dnia.`);
- else tips.push(`Жири перевищено на <b>+${overF} г</b> — краще утриматися від жирних соусів, горіхів та смаженого до кінця дня.`);
+ else tips.push(pick(fatTips));
  }
+
  if (c > cGoal) {
- const overC = Math.round(c - cGoal);
+ const carbTips = [
+ `Вуглеводи перевищено на <b>+${overC} г</b> — варто обмежити солодке, випічку та калорійні перекуси.`,
+ `Вуглеводи <b>+${overC} г</b> понад план — на решту дня краще підійдуть зелені овочі, огірки або легкий білок.`
+ ];
  if (currentLang === "en") tips.push(`Carbs are <b>+${overC} g</b> over — skip sweets, bread and fruit tonight.`);
  else if (currentLang === "pl") tips.push(`Węglowodany przekroczone o <b>+${overC} g</b> — ogranicz słodycze i pieczywo wieczorem.`);
- else tips.push(`Вуглеводи перевищено на <b>+${overC} г</b> — варто обмежити солодке, випічку та калорійні перекуси.`);
+ else tips.push(pick(carbTips));
  }
- if (p < pGoal * 0.7 && eaten >= goal * 0.85) {
- if (currentLang === "en") tips.push(`Protein is still low (${Math.round(p)}/${Math.round(pGoal)} g) — choose fresh veggies or light protein if hungry.`);
- else if (currentLang === "pl") tips.push(`Białko jest jeszcze niskie (${Math.round(p)}/${Math.round(pGoal)} g) — wybierz warzywa lub chude białko.`);
- else tips.push(`Білків поки замало (${Math.round(p)}/${Math.round(pGoal)} г) — якщо зголоднієте, оберіть свіжі овочі або легкий білок.`);
+
+ if (p < pGoal * 0.75 && f <= fGoal && eaten >= goal * 0.5) {
+ const protTips = [
+ `Білків поки замало (${Math.round(p)}/${Math.round(pGoal)} г) — додай яйця, курку, рибу, кисломолочний сир або бобові.`,
+ `Для кращої ситості добери ще <b>${missP} г</b> білка: чудово підійдуть сир (творог), філе індички, тунець або натуральний йогурт.`
+ ];
+ if (currentLang === "en") tips.push(`Protein is still low (${Math.round(p)}/${Math.round(pGoal)} g) — add eggs, chicken, fish, Greek yogurt or cottage cheese.`);
+ else if (currentLang === "pl") tips.push(`Białko jest jeszcze niskie (${Math.round(p)}/${Math.round(pGoal)} g) — dodaj jajka, drób, rybę lub twaróg.`);
+ else tips.push(pick(protTips));
  }
+
  if (!tips.length) return "";
  return `<b>${tStr("advice_title")}</b> ${tips.join(" ")}`;
  }
@@ -1702,7 +1741,7 @@
  }
  const pf = document.getElementById("kcalProgress");
  pf.style.width = `${pct}%`;
- pf.style.background = eaten > goal ? "#dc3545" : "#0b875b";
+ pf.style.background = eaten > goal * 1.16 ? "#dc3545" : "#0b875b";
 
  const advBox = document.getElementById("nutritionAdviceBox");
  const advHtml = buildNutritionAdvice(totals, user, goal);
@@ -1847,6 +1886,7 @@
  <div class="food-name">${it.name}</div>
  <div class="food-meta">${it.portion_label} <span>· ${Math.round(it.kcal)} ${tStr("kcal")}</span></div>
  <div class="item-actions">
+ <button class="mini-btn" onclick="triggerCustomMealPhoto()">📷 Фото</button>
  <button class="mini-btn" onclick="openEditById(${it.id})">✏️</button>
  <button class="mini-btn" onclick="openMoveModal([${it.id}])">➜</button>
  <button class="mini-btn" onclick="showFoodInfo(${it.id})">i</button>
@@ -2062,7 +2102,34 @@
  function triggerAiPhoto() { const i = document.getElementById("aiPhotoInput"); i.value = ""; i.click(); }
  async function handlePhotoSelected(e) {
  const file = e.target.files?.[0]; if (!file) return; openModal("aiPhotoModal");
- const form = new FormData(); form.append("user_id", userId); form.append("meal_type", activeDetailMeal || "lunch"); form.append("log_date", dp.value); form.append("file", file);
+ const targetMeal = activeDetailMeal || "lunch";
+ // Compress and auto-attach photo to the meal so it always appears on the meal card
+ const reader = new FileReader();
+ reader.onload = (ev) => {
+ const img = new Image();
+ img.onload = async () => {
+ const canvas = document.createElement("canvas");
+ const maxW = 800;
+ const scale = Math.min(1, maxW / img.width);
+ canvas.width = Math.round(img.width * scale);
+ canvas.height = Math.round(img.height * scale);
+ canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+ const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.72);
+ if (!dayData) dayData = {};
+ if (!dayData.meal_photos) dayData.meal_photos = {};
+ dayData.meal_photos[targetMeal] = compressedDataUrl;
+ try {
+ await fetch("/api/meal-photo", {
+ method: "POST", headers: { "Content-Type": "application/json" },
+ body: JSON.stringify({ user_id: userId, log_date: dp.value, meal_type: targetMeal, photo_data: compressedDataUrl })
+ });
+ } catch (_) {}
+ };
+ img.src = ev.target.result;
+ };
+ reader.readAsDataURL(file);
+
+ const form = new FormData(); form.append("user_id", userId); form.append("meal_type", targetMeal); form.append("log_date", dp.value); form.append("file", file);
  try { const res = await fetch("/api/photo-food", { method: "POST", body: form }); const data = await res.json(); closeModal("aiPhotoModal"); if (data.ok) loadDay(); } catch (_) { closeModal("aiPhotoModal"); }
  }
  async function toggleVoiceRecording() {
@@ -2466,8 +2533,8 @@
      const dayGoal = iso === dp.value ? (baseGoal + activeActKcal) : baseGoal;
      let statusCls = "";
      if (kcal > 0) {
-       if (kcal > dayGoal * 1.05) statusCls = "status-red";
-       else if (kcal < dayGoal * 0.85) statusCls = "status-yellow";
+       if (kcal > dayGoal * 1.16) statusCls = "status-red";
+       else if (kcal < dayGoal * 0.84) statusCls = "status-yellow";
        else statusCls = "status-green";
      }
      const selCls = iso === dp.value ? "selected" : "";
